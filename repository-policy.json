@@ -27,7 +27,10 @@
     ".github/CODEOWNERS",
     "docs/local-scenes.md",
     "docs/navigation-baseline.md",
-    "docs/restart-2026-12-01.md"
+    "docs/restart-2026-12-01.md",
+    "docs/method-selection.md",
+    "docs/input-readiness.md",
+    "docs/learning-record-2026-12-01-s0.md"
   ],
   "allowed_trees": [
     ".github/",

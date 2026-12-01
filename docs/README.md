@@ -2,6 +2,8 @@
 
 - **当前起点：[2026-12-01 重启与首个任务](restart-2026-12-01.md)**，含独立边界、术语与新对话提示词。
 
+- [S0 方法选型](method-selection.md)、[输入就绪审计](input-readiness.md)、[S0 新手学习记录](learning-record-2026-12-01-s0.md)：主方法/后备已冻结，连续输入仍阻塞。
+
 SITP UE5 Spatial Lab 当前专注于 UE5 虚拟环境中的建图与定位研究复现。
 
 - [架构](architecture.md)：组件、现状与规划边界。
