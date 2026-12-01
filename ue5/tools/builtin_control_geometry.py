@@ -248,6 +248,7 @@ def main():
             evidence=[args.scene_definition,SOURCE]
             if args.geometry_source is not None:
                 evidence.append(args.geometry_source)
+            require(not any(linked(p) for p in evidence),'unsafe_report_evidence_path')
             require(all(resolved_report!=p.resolve() for p in evidence),'report_overlaps_evidence')
             with report.open('x',encoding='utf-8') as output:
                 output.write(json.dumps(result,allow_nan=False,indent=2)+'\n')

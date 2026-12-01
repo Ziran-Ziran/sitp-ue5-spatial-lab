@@ -1,6 +1,8 @@
 """CPU ray-box controls and isolated evaluation evidence; never runs UE."""
+from contextlib import redirect_stdout
 import hashlib
 import importlib
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -183,21 +185,24 @@ class BuiltinGeometryTests(unittest.TestCase):
                 self.assertFalse(result['contract_ready'])
                 self.assertIn('geometry_source_inside_inputs',result['errors'])
 
-    def test_frozen_source_rejects_linked_ancestor(self):
-        self.prepare()
-        copy=self.source_copy(self.input.parent/'frozen')
+    def source_alias(self, source):
         alias=self.input.parent/'source-alias'
         if os.name=='nt':
-            completed=subprocess.run(['cmd','/c','mklink','/J',str(alias),str(copy.parent)],capture_output=True)
+            completed=subprocess.run(['cmd','/c','mklink','/J',str(alias),str(source.parent)],capture_output=True)
             if completed.returncode: self.skipTest('junction creation unavailable')
             self.addCleanup(os.rmdir,alias)
         else:
             try:
-                alias.symlink_to(copy.parent,target_is_directory=True)
+                alias.symlink_to(source.parent,target_is_directory=True)
             except OSError:
                 self.skipTest('symlink creation unavailable')
             self.addCleanup(alias.unlink)
-        result=self.score(geometry_source=alias/copy.name)
+        return alias/source.name
+
+    def test_frozen_source_rejects_linked_ancestor(self):
+        self.prepare()
+        copy=self.source_copy(self.input.parent/'frozen')
+        result=self.score(geometry_source=self.source_alias(copy))
         self.assertFalse(result['contract_ready'])
         self.assertIn('unsafe_geometry_path',result['errors'])
 
@@ -280,6 +285,26 @@ class BuiltinGeometryTests(unittest.TestCase):
         self.assertTrue(result['geometry_provenance_verified'])
         self.assertIn('report_path_unavailable_or_unsafe',result['errors'])
         self.assertEqual(copy.read_bytes(),before)
+
+    def test_cli_report_rejects_linked_evidence_before_resolving_it(self):
+        self.prepare()
+        copy=self.source_copy(self.input.parent/'frozen')
+        source=self.source_alias(copy)
+        report=self.input.parent/'geometry-report.json'
+        tool=self.tool()
+        args=[tool.__file__,str(self.input),str(self.raw),'--scene-definition',str(self.scene),
+              '--geometry-source',str(source),'--report',str(report)]
+        original_resolve=Path.resolve
+        def resolve(path,*args,**kwargs):
+            self.assertNotEqual(path,source,'CLI resolved the rejected linked evidence path')
+            return original_resolve(path,*args,**kwargs)
+        stdout=StringIO()
+        with patch.object(Path,'resolve',resolve), patch.object(sys,'argv',args), redirect_stdout(stdout):
+            self.assertEqual(tool.main(),2)
+        result=json.loads(stdout.getvalue())
+        self.assertIn('unsafe_geometry_path',result['errors'])
+        self.assertIn('report_path_unavailable_or_unsafe',result['errors'])
+        self.assertFalse(report.exists())
 
 
 if __name__=='__main__': unittest.main()

@@ -20,7 +20,7 @@ class RouteExperimentTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.engine = self.root / 'UE engine'
         self.project = self.root / 'project/GSVSLAM.uproject'
         self.protocol = self.root / 'input-protocol.json'
@@ -86,6 +86,50 @@ class RouteExperimentTests(unittest.TestCase):
             self.assertIn(str(self.dll), spec['input_sha256'])
             self.assertIn(str(REPO / 'ue5/tools/monocular_vo.py'), spec['input_sha256'])
             self.assertFalse(Path(config['new_root']).exists())
+
+    @unittest.skipUnless(os.name == 'nt', 'requires Windows 8.3 path aliases')
+    def test_prepare_with_real_windows_short_path_alias(self):
+        import ctypes
+        from ctypes import wintypes
+
+        probe = self.root / 'long directory for short alias'
+        probe.mkdir()
+        get_short_path = ctypes.WinDLL('kernel32', use_last_error=True).GetShortPathNameW
+        get_short_path.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        get_short_path.restype = wintypes.DWORD
+        size = get_short_path(str(probe), None, 0)
+        if not size:
+            raise ctypes.WinError(ctypes.get_last_error())
+        buffer = ctypes.create_unicode_buffer(size)
+        length = get_short_path(str(probe), buffer, size)
+        if not length:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.assertLess(length, size)
+        alias = Path(buffer.value)
+        if alias == probe:
+            self.skipTest('temporary filesystem did not provide a distinct 8.3 alias')
+        self.assertEqual(alias.resolve(strict=True), probe)
+
+        fixture = self.__class__()
+        self.addCleanup(fixture.doCleanups)
+        with mock.patch.object(tempfile, 'tempdir', str(alias)):
+            fixture.setUp()
+        self.assertTrue(fixture.root.is_relative_to(probe))
+        arguments = fixture.arguments('--prepare-only')
+        for index, argument in enumerate(arguments[:-1]):
+            if argument in {'--project', '--engine', '--protocol', '--new-output', '--lock'}:
+                canonical = Path(arguments[index + 1])
+                arguments[index + 1] = str(alias / canonical.relative_to(probe))
+        with mock.patch.object(fixture, 'arguments', return_value=arguments):
+            self.assertEqual(fixture.invoke('--prepare-only'), 0)
+        plan = json.loads((fixture.output / 'plan.json').read_bytes())
+        self.assertEqual(plan['project'], str(fixture.project))
+        self.assertEqual(plan['engine'], str(fixture.engine))
+        self.assertEqual(plan['shared_lock'], str(fixture.lock))
+        spec = json.loads((fixture.output / 'dev-loop/capture.job.json').read_bytes())
+        self.assertEqual(spec['command'][1], str(fixture.project))
+        self.assertIn(str(fixture.dll), spec['input_sha256'])
+        self.assertNotIn(str(alias / fixture.dll.relative_to(probe)), spec['input_sha256'])
 
     def test_windows_ue_receives_unquoted_option_values_in_argv(self):
         self.assertEqual(self.invoke(), 0)
