@@ -62,9 +62,9 @@ void AContinuousSlamControlGameMode::BeginPlay() {
         auto* Idle=IConsoleManager::Get().FindConsoleVariable(TEXT("t.IdleWhenNotForeground"));
         auto* VSync=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
         if (!FPS || !Idle || !VSync) { Finish(2); return; }
-        FPS->Set(30.0f,ECVF_SetByCode); Idle->Set(0,ECVF_SetByCode); VSync->Set(0,ECVF_SetByCode);
-        if (FPS->GetFloat()!=30 || Idle->GetInt()!=0 || VSync->GetInt()!=0) { Finish(2); return; }
-        UE_LOG(LogTemp,Display,TEXT("SITP research route %s armed; verified MaxFPS=30 Idle=0 VSync=0; nominal 300 attempts at 10 Hz."),*RouteName);
+        FPS->Set(120.0f,ECVF_SetByCode); Idle->Set(0,ECVF_SetByCode); VSync->Set(0,ECVF_SetByCode);
+        if (FPS->GetFloat()!=120 || Idle->GetInt()!=0 || VSync->GetInt()!=0) { Finish(2); return; }
+        UE_LOG(LogTemp,Display,TEXT("SITP research route %s armed; verified MaxFPS=120 Idle=0 VSync=0; nominal 300 attempts at 10 Hz."),*RouteName);
     } else UE_LOG(LogTemp,Display,TEXT("SITP continuous primitive control armed; center wall optical depth is 200 cm."));
 }
 

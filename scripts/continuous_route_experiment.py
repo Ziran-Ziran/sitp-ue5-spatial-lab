@@ -176,7 +176,8 @@ def capture_command(executable, project, case, capture):
         '-unattended', '-nosound', '-nosplash', '-NoLiveCoding',
         f"-ResX={capture['w']}", f"-ResY={capture['h']}",
         ue_option('abslog', case / 'engine.log'),
-        ue_option('ExecCmds', 't.MaxFPS 30,t.IdleWhenNotForeground 0,r.VSync 0'),
+        # The opt-in GameMode sets and reads back process-local render controls.
+        # Do not let a later console command override those verified settings.
         ue_option('SITPContinuousControl', case / CONFIG_NAME)]
 
 

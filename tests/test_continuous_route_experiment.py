@@ -90,7 +90,7 @@ class RouteExperimentTests(unittest.TestCase):
     def test_windows_ue_receives_unquoted_option_values_in_argv(self):
         self.assertEqual(self.invoke(), 0)
         spec = json.loads((self.output / 'dev-loop/capture.job.json').read_bytes())
-        self.assertIn('-ExecCmds=t.MaxFPS 30,t.IdleWhenNotForeground 0,r.VSync 0', spec['command'])
+        self.assertFalse(any(arg.startswith('-ExecCmds=') for arg in spec['command']))
         control = self.output / 'dev-loop/control.json'
         self.assertIn(f'-SITPContinuousControl={control}', spec['command'])
 
