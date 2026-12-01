@@ -30,9 +30,12 @@ python -m venv .venv
 .venv\Scripts\python.exe scripts/sync_engineering.py
 .venv\Scripts\python.exe scripts/check_repository.py
 git diff --check
+.venv\Scripts\python.exe ue5/tools/continuous_slam_input.py --design experiments/slam/s1-control-v1.json
 ```
 
 Linux/macOS 将解释器路径换成 `.venv/bin/python`。部分链接权限或真实会话回归会明确跳过；UE 与 ORB C++ 编译需独立环境。
+
+[S1a 连续输入合同](docs/s1-input-contract.md)已提供独立只读检查器。`experiments/slam/s1-control-v1.json` 是新的建图定位设计，使用上述 `--design` 校验；尚无 UE 连续生产者、绑定数据或基线验收。
 
 `experiments/*.json` 是**设计阶段的研究配置**，尚未绑定数据或训练/导航执行器；`validate_project.py` 只检查配置与数据边界，不启动实验。
 

@@ -30,7 +30,8 @@
     "docs/restart-2026-12-01.md",
     "docs/method-selection.md",
     "docs/input-readiness.md",
-    "docs/learning-record-2026-12-01-s0.md"
+    "docs/learning-record-2026-12-01-s0.md",
+    "docs/s1-input-contract.md"
   ],
   "allowed_trees": [
     ".github/",
