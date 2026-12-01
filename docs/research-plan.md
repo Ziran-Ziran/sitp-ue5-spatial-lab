@@ -10,6 +10,12 @@
 
 官方起点（2026-12-01 查阅）：[MASt3R-SLAM](https://github.com/rmurai0610/MASt3R-SLAM)、[VGGT-SLAM](https://github.com/MIT-SPARK/VGGT-SLAM)、[MonoGS](https://github.com/muskie82/MonoGS)。S0 记录具体 commit、论文版本和适用模态；本计划不安装第三方代码或权重。
 
+## S0 决策（2026-12-01）
+
+[方法选型](method-selection.md)冻结 MASt3R-SLAM 主选、VGGT-SLAM 2.0 后备，补查近一年原论文及官方实现。AIM-SLAM 实现尚未公开，MonoGS 保留为 S3 参考。选型不代表已运行；许可/权重哈希和 GPU 环境仍有 R1 门槛。
+
+[输入审计](input-readiness.md)未发现合格连续序列，正式列表为空。现有静态重渲染和停下采图仅冻结作诊断，下一步先版本化连续采集合同；不得用历史回放冒充 R2。主指标、预算、失败分母及待采集路线已登记，旧实验 schema 不改。
+
 ## 数据与公平比较
 
 1. 先审计现有连续采集与静态重渲染序列。后者不是连续相机轨迹，不能作为完整在线 SLAM 成功的证据。复用 inspect_slam_input、orbslam3_input/report 和既有标定检查；不直接改旧时间戳或填补丢失位姿。
