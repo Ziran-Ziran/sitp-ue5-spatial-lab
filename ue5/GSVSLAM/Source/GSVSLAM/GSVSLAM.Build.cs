@@ -21,7 +21,12 @@ public class GSVSLAM : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {
 			"RenderCore",
 			"RHI",
-			"ImageWrapper"
+			"ImageWrapper",
+			"Json"
 		});
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("bcrypt.lib");
+		}
 	}
 }

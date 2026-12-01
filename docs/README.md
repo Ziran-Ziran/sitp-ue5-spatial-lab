@@ -6,6 +6,8 @@
 
 - [S1 连续输入合同与教学记录](s1-input-contract.md)：离线检查器、严格字段和掉帧分母，现场采集仍未验收。
 
+- [S1b 离线管线与教学](s1-offline-pipeline.md)、[连续采集接口](continuous-capture.md)：源码/CPU验证及实际失效控制；UE现场验收仍未完成。
+
 SITP UE5 Spatial Lab 当前专注于 UE5 虚拟环境中的建图与定位研究复现。
 
 - [架构](architecture.md)：组件、现状与规划边界。

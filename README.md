@@ -35,7 +35,9 @@ git diff --check
 
 Linux/macOS 将解释器路径换成 `.venv/bin/python`。部分链接权限或真实会话回归会明确跳过；UE 与 ORB C++ 编译需独立环境。
 
-[S1a 连续输入合同](docs/s1-input-contract.md)已提供独立只读检查器。`experiments/slam/s1-control-v1.json` 是新的建图定位设计，使用上述 `--design` 校验；尚无 UE 连续生产者、绑定数据或基线验收。
+[S1a 连续输入合同](docs/s1-input-contract.md)已提供独立只读检查器。`experiments/slam/s1-control-v1.json` 是新的建图定位设计，使用上述 `--design` 校验；该阶段只提供合同；运行数据尚未绑定，基线未在 UE 验收。
+
+[S1b 离线管线与教学记录](docs/s1-offline-pipeline.md)提供显式连续生产者源码、CPU RGB VO、RGB派生、独立 ATE/RPE 评分和固定种子失败账本。已做合成控制及 Windows 小型 native 检查；UE 模块未编译，正式连续数据仍为0。生产者现场使用见[接口](docs/continuous-capture.md)。
 
 `experiments/*.json` 是**设计阶段的研究配置**，尚未绑定数据或训练/导航执行器；`validate_project.py` 只检查配置与数据边界，不启动实验。
 
