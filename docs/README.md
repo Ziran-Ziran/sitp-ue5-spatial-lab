@@ -14,7 +14,9 @@
 
 - [S1c实际三路线](s1-route-capture.md)、[S1c新手记录](learning-record-2026-12-01-s1c.md)：两代1800对输入、最新900对采样合格，弱VO及边界负结果全部保留，整体未验收。
 
-- [R1准备核查](r1-readiness.md)：官方冻结实现、sm_120构建缺口、制品及许可；尚未下载或运行。
+- [R1实际兼容性窗口](r1-compatibility.md)、[R1新手记录](learning-record-2026-12-01-r1.md)：独立环境、官方制品、TUM输入隔离、实际构建与CUDA IPC阻塞；完整SLAM未启动。
+
+- [R1准备核查](r1-readiness.md)：执行前的官方冻结实现、sm_120构建缺口、制品及许可快照；实际进展以上述执行记录为准。
 
 SITP UE5 Spatial Lab 当前专注于 UE5 虚拟环境中的建图与定位研究复现。
 
