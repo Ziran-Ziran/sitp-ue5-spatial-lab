@@ -115,7 +115,7 @@ bool SaveBytes(const FString& Path,const TArray64<uint8>& Data) {
 #endif
 bool EncodeRGB(const TArray<uint8>& Data,int32 W,int32 H,TArray64<uint8>& PNG) {
     // UE 5.8 ImageWrapper supports RGBA/BGRA/Gray, not packed RGB. Use the
-    // engine's existing libPNG simplified API; no added codec or model download.
+    // engine's existing libPNG write API; no added codec or model download.
     if (W<1 || H<1 || Data.Num()!=int64(W)*H*3) return false;
     png_structp Writer=png_create_write_struct(PNG_LIBPNG_VER_STRING,nullptr,nullptr,nullptr);
     if (!Writer) return false;
@@ -138,7 +138,7 @@ bool EncodeRGB(const TArray<uint8>& Data,int32 W,int32 H,TArray64<uint8>& PNG) {
     png_set_filter(Writer,PNG_FILTER_TYPE_BASE,PNG_FILTER_NONE);
     png_write_info(Writer,Info);
     for(int32 Row=0;Row<H;++Row)
-        png_write_row(Writer,const_cast<png_bytep>(Data.GetData()+int64(Row)*W*3));
+        png_write_row(Writer,Data.GetData()+int64(Row)*W*3);
     png_write_end(Writer,Info);
     png_destroy_write_struct(&Writer,&Info);
     return !PNG.IsEmpty();

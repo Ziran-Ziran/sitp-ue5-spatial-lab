@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "ContinuousSlamRoute.h"
 #include "ContinuousSlamControlGameMode.generated.h"
 
 class ACameraActor;
@@ -24,8 +25,13 @@ private:
     FString NewRoot;
     double BeginWall=0;
     double BeginSimulation=0;
+    double RouteStartSimulation=0,WatchdogSeconds=30;
+    FString RouteName;
+    ContinuousSlam::ResearchRoute Route=ContinuousSlam::ResearchRoute::DevLoop;
+    bool ResearchMode=false;
     bool Armed=false, Started=false, Exiting=false;
     bool BuildControlScene();
+    bool ConfigureRoute();
     bool StartCapture();
     void Finish(uint8 Status);
 };

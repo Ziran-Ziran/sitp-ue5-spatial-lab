@@ -50,6 +50,8 @@ int main(int argc,char** argv) {
     assert(ParseResearchRoute("dev-loop",route) && route==ResearchRoute::DevLoop);
     assert(!ParseResearchRoute("../dev-loop",route));
     assert(!ParseResearchRoute(nullptr,route));
+    assert(ParseResearchRoute("test-loop",route) && route==ResearchRoute::TestLoop);
+    assert(ParseResearchRoute("test-no-loop",route) && route==ResearchRoute::TestNoLoop);
     assert(ResearchPose(ResearchRoute::DevLoop,0,point));
     assert(std::abs(point.X)<1e-8 && std::abs(point.Y)<1e-8 && std::abs(point.Z-195)<1e-8);
     assert(ResearchPose(ResearchRoute::DevLoop,7.5,point));
@@ -58,6 +60,8 @@ int main(int argc,char** argv) {
     assert(std::abs(point.Y)<1e-8 && std::abs(point.Z-195)<1e-8);
     assert(ResearchPose(ResearchRoute::TestLoop,7.5,point));
     assert(std::abs(point.X-25)<1e-8 && std::abs(point.Y)<1e-8 && std::abs(point.Yaw-10)<1e-8);
+    assert(ResearchPose(ResearchRoute::TestLoop,3.75,point));
+    assert(std::abs(point.Z-185)<1e-8);
     assert(ResearchPose(ResearchRoute::TestNoLoop,15,point));
     assert(std::abs(point.X-20)<1e-8 && std::abs(point.Y-10)<1e-8 && std::abs(point.Z-185)<1e-8);
     assert(ResearchPose(ResearchRoute::TestNoLoop,30,point));
@@ -65,6 +69,8 @@ int main(int argc,char** argv) {
     assert(!ResearchPose(ResearchRoute::DevLoop,-1,point));
     assert(!ResearchPose(ResearchRoute::DevLoop,std::numeric_limits<double>::quiet_NaN(),point));
     assert(!ResearchPose(ResearchRoute::DevLoop,121,point));
+    assert(ResearchPose(ResearchRoute::DevLoop,120,point));
+    assert(!ResearchPose(ResearchRoute::DevLoop,std::numeric_limits<double>::infinity(),point));
     for(auto kind:{ResearchRoute::DevLoop,ResearchRoute::TestLoop,ResearchRoute::TestNoLoop}) {
         RoutePose previous; assert(ResearchPose(kind,0,previous));
         for(int i=1;i<=7500;++i) {
@@ -75,5 +81,5 @@ int main(int argc,char** argv) {
             previous=next;
         }
     }
-    std::cout << "continuous_capture_native: SHA256 vectors, depth, actual clock, prefix, basis controls passed\n";
+    std::cout << "continuous_capture_native: SHA256, depth, actual clock, prefix, basis, frozen routes and speed controls passed\n";
 }
