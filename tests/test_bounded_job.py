@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/bounded_job.py'
@@ -111,6 +112,87 @@ class BoundedJobTests(unittest.TestCase):
         self.assertEqual(module.remaining_timeout(50,deadline,start+timedelta(seconds=40)),10)
         with self.assertRaises(ValueError):
             module.remaining_timeout(50,deadline,start+timedelta(seconds=50))
+
+    def run_job_with_hash_clock(self, hash_elapsed, start_before=None, launch_elapsed=0):
+        loader = importlib.util.spec_from_file_location('bounded_job_hash_clock', SCRIPT)
+        module = importlib.util.module_from_spec(loader)
+        loader.loader.exec_module(module)
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        current = start
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return current
+
+        source = self.root / 'fixture.bin'
+        source.write_bytes(b'fixture')
+        spec = self.root / 'job.json'
+        job = dict(command=[sys.executable, '-c', 'print("fixture")'], cwd=str(self.root),
+            timeout_s=50, lock=str(self.lock),
+            finish_before=(start + timedelta(seconds=70)).isoformat(),
+            input_sha256={str(source): hashlib.sha256(source.read_bytes()).hexdigest()})
+        if start_before is not None:
+            job['start_before'] = (start + timedelta(seconds=start_before)).isoformat()
+        spec.write_text(json.dumps(job), encoding='utf-8')
+        digest = hashlib.file_digest
+
+        def advance_clock(stream, algorithm):
+            nonlocal current
+            result = digest(stream, algorithm)
+            current = start + timedelta(seconds=hash_elapsed)
+            return result
+
+        child = mock.Mock(pid=12345)
+        child.poll.return_value = 0
+        child.wait.return_value = 0
+
+        def create_child(*args, **kwargs):
+            nonlocal current
+            current += timedelta(seconds=launch_elapsed)
+            return child
+
+        with mock.patch.object(module, 'datetime', Clock), \
+             mock.patch.object(module.hashlib, 'file_digest', side_effect=advance_clock), \
+             mock.patch.object(module, 'WindowsTree'), \
+             mock.patch.object(module.os, 'killpg', create=True), \
+             mock.patch.object(module.subprocess, 'Popen', side_effect=create_child) as launch:
+            code = module.run(spec)
+        state = json.loads((self.root / 'job.status.json').read_bytes())
+        self.assertFalse(self.lock.exists())
+        self.assertTrue(state['tree_cleaned'])
+        self.assertTrue(state['inputs_verified'])
+        return code, state, launch, child
+
+    def test_hashing_past_finish_deadline_never_creates_child(self):
+        code, state, launch, _ = self.run_job_with_hash_clock(hash_elapsed=80)
+        launch.assert_not_called()
+        self.assertEqual(code, 1)
+        self.assertEqual(state['status'], 'failed')
+        self.assertIn('finish deadline', state['error'])
+        self.assertNotIn('child_pid', state)
+
+    def test_hashing_past_start_deadline_never_creates_child(self):
+        code, state, launch, _ = self.run_job_with_hash_clock(hash_elapsed=30, start_before=25)
+        launch.assert_not_called()
+        self.assertEqual(code, 1)
+        self.assertEqual(state['status'], 'failed')
+        self.assertIn('start_before deadline', state['error'])
+        self.assertNotIn('child_pid', state)
+
+    def test_hashing_time_reduces_wait_timeout_before_launch(self):
+        code, state, launch, child = self.run_job_with_hash_clock(hash_elapsed=40)
+        launch.assert_called_once()
+        self.assertEqual(code, 0)
+        self.assertEqual(state['timeout_s'], 10)
+        self.assertEqual(child.wait.call_args_list[0], mock.call(timeout=10))
+
+    def test_launch_time_is_also_deducted_from_wait_timeout(self):
+        code, state, launch, child = self.run_job_with_hash_clock(hash_elapsed=40, launch_elapsed=3)
+        launch.assert_called_once()
+        self.assertEqual(code, 0)
+        self.assertEqual(state['timeout_s'], 7)
+        self.assertEqual(child.wait.call_args_list[0], mock.call(timeout=7))
 
     def test_changed_binary_or_input_cannot_launch_after_lock_wait(self):
         path=self.root/'binary.fixture'

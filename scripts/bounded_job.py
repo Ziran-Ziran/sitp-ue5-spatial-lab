@@ -177,16 +177,29 @@ def run(spec_path):
                         raise ValueError('input changed before locked process launch')
             state['verified_input_sha256']=dict(inputs)
             state['inputs_verified']=True
+            launch_options = {'start_new_session': True}
             if os.name == 'nt':
                 tree = WindowsTree()
-                child = subprocess.Popen(command, cwd=spec['cwd'], stdout=log, stderr=log,
-                                         creationflags=subprocess.CREATE_NO_WINDOW | 0x4)
+                launch_options = {'creationflags': subprocess.CREATE_NO_WINDOW | 0x4}
+            # Hashing and launch preparation can consume the available time while locked.
+            launch_time = datetime.now(timezone.utc)
+            if 'start_before' in spec and datetime.fromisoformat(spec['start_before']) <= launch_time:
+                raise ValueError('start_before deadline reached before process launch')
+            if 'finish_before' in spec:
+                timeout = remaining_timeout(timeout, spec['finish_before'], current=launch_time)
+                state['timeout_s'] = timeout
+            child = subprocess.Popen(command, cwd=spec['cwd'], stdout=log, stderr=log, **launch_options)
+            if tree is not None:
                 tree.attach_and_resume(child)
-            else:
-                child = subprocess.Popen(command, cwd=spec['cwd'], stdout=log, stderr=log,
-                                         start_new_session=True)
             state.update(child_pid=child.pid, status='running')
             save()
+            if 'finish_before' in spec:
+                try:
+                    timeout = remaining_timeout(timeout, spec['finish_before'])
+                except ValueError:
+                    # The child may already have exited. Otherwise clean it up immediately.
+                    timeout = 0.
+                state['timeout_s'] = timeout
             try:
                 state['exit_code'] = child.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
