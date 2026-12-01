@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "contract": "sitp_route_protocol",
+  "scene_id": "control-room-v1",
+  "recipe": "sitp_builtin_primitive_optical_plane/v1",
+  "nominal_duration_s": 30,
+  "watchdog_s": 75,
+  "time_variable": "t",
+  "time_source": "actual_elapsed_simulation_since_capture_start_s",
+  "theta": "2*pi*t/30",
+  "camera": {
+    "pitch_deg": 0,
+    "roll_deg": 0,
+    "horizontal_fov_deg": 90
+  },
+  "capture": {
+    "modality": "rgbd",
+    "w": 640,
+    "h": 480,
+    "target_hz": 10,
+    "expected_frames": 300
+  },
+  "seeds": [0, 1, 2],
+  "routes": [
+    {
+      "sequence_id": "dev-loop",
+      "split": "development",
+      "position_cm": {"x": "0", "y": "110*sin(theta)", "z": "150+45*cos(theta)"},
+      "yaw_deg": "0"
+    },
+    {
+      "sequence_id": "test-loop",
+      "split": "test",
+      "position_cm": {"x": "25*sin(theta)", "y": "95*cos(theta)", "z": "150+35*sin(2*theta)"},
+      "yaw_deg": "10*sin(theta)"
+    },
+    {
+      "sequence_id": "test-no-loop",
+      "split": "test",
+      "position_cm": {"x": "20*sin(pi*t/30)", "y": "-140+10*t", "z": "150+35*sin(pi*t/30)"},
+      "yaw_deg": "0"
+    }
+  ],
+  "sampling_quality": {
+    "required_slots": 300,
+    "no_dropped": true,
+    "min_observed_hz": 9,
+    "max_median_interval_s": 0.115,
+    "max_p95_interval_s": 0.150,
+    "max_interval_s": 0.5
+  }
+}

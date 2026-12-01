@@ -1,5 +1,6 @@
 #include "../GSVSLAM/Source/GSVSLAM/ContinuousSlamCore.h"
 #include "../GSVSLAM/Source/GSVSLAM/ContinuousSlamWindowsHash.h"
+#include "../GSVSLAM/Source/GSVSLAM/ContinuousSlamRoute.h"
 #include <cassert>
 #include <limits>
 #include <iostream>
@@ -45,5 +46,40 @@ int main(int argc,char** argv) {
     double pose[16]; CameraToCV(r,t,pose);
     assert(pose[0]==1 && pose[5]==1 && pose[10]==1 && pose[15]==1);
     assert(pose[3]==2 && pose[7]==-3 && pose[11]==1);
-    std::cout << "continuous_capture_native: SHA256 vectors, depth, actual clock, prefix, basis controls passed\n";
+    ResearchRoute route; RoutePose point;
+    assert(ParseResearchRoute("dev-loop",route) && route==ResearchRoute::DevLoop);
+    assert(!ParseResearchRoute("../dev-loop",route));
+    assert(!ParseResearchRoute(nullptr,route));
+    assert(ParseResearchRoute("test-loop",route) && route==ResearchRoute::TestLoop);
+    assert(ParseResearchRoute("test-no-loop",route) && route==ResearchRoute::TestNoLoop);
+    assert(ResearchPose(ResearchRoute::DevLoop,0,point));
+    assert(std::abs(point.X)<1e-8 && std::abs(point.Y)<1e-8 && std::abs(point.Z-195)<1e-8);
+    assert(ResearchPose(ResearchRoute::DevLoop,7.5,point));
+    assert(std::abs(point.Y-110)<1e-8 && std::abs(point.Z-150)<1e-8);
+    assert(ResearchPose(ResearchRoute::DevLoop,30,point));
+    assert(std::abs(point.Y)<1e-8 && std::abs(point.Z-195)<1e-8);
+    assert(ResearchPose(ResearchRoute::TestLoop,7.5,point));
+    assert(std::abs(point.X-25)<1e-8 && std::abs(point.Y)<1e-8 && std::abs(point.Yaw-10)<1e-8);
+    assert(ResearchPose(ResearchRoute::TestLoop,3.75,point));
+    assert(std::abs(point.Z-185)<1e-8);
+    assert(ResearchPose(ResearchRoute::TestNoLoop,15,point));
+    assert(std::abs(point.X-20)<1e-8 && std::abs(point.Y-10)<1e-8 && std::abs(point.Z-185)<1e-8);
+    assert(ResearchPose(ResearchRoute::TestNoLoop,30,point));
+    assert(std::abs(point.Y-160)<1e-8 && std::abs(point.Z-150)<1e-8);
+    assert(!ResearchPose(ResearchRoute::DevLoop,-1,point));
+    assert(!ResearchPose(ResearchRoute::DevLoop,std::numeric_limits<double>::quiet_NaN(),point));
+    assert(!ResearchPose(ResearchRoute::DevLoop,121,point));
+    assert(ResearchPose(ResearchRoute::DevLoop,120,point));
+    assert(!ResearchPose(ResearchRoute::DevLoop,std::numeric_limits<double>::infinity(),point));
+    for(auto kind:{ResearchRoute::DevLoop,ResearchRoute::TestLoop,ResearchRoute::TestNoLoop}) {
+        RoutePose previous; assert(ResearchPose(kind,0,previous));
+        for(int i=1;i<=7500;++i) {
+            RoutePose next; assert(ResearchPose(kind,i*.01,next));
+            const double dx=next.X-previous.X,dy=next.Y-previous.Y,dz=next.Z-previous.Z;
+            assert(std::sqrt(dx*dx+dy*dy+dz*dz)/.01/100<.5);
+            assert(std::abs(next.Yaw-previous.Yaw)/.01<15);
+            previous=next;
+        }
+    }
+    std::cout << "continuous_capture_native: SHA256, depth, actual clock, prefix, basis, frozen routes and speed controls passed\n";
 }

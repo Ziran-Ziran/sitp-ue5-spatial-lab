@@ -48,7 +48,7 @@ evaluation-raw/capture.json   # 仅全部实际 attempt 完成且文件关闭后
 输入原生遵循 `sitp_continuous_sensor/v1`；不需转换或修改既有输入工具。
 两个 SceneCapture 在同一游戏线程 Tick 中固定到同一相机世界姿态，各同步 CaptureScene 后统一 flush，
 模拟世界不在两个调用之间推进。它们使用同一固定透视矩阵。RGB 是显式打包 R/G/B 的三通道 PNG，
-使用引擎自带 libPNG 的 `PNG_FORMAT_RGB`（OpenCV 解码为 BGR）；没有 alpha。
+使用引擎自带libPNG；S1b为simplified RGB格式，S1c改为传统接口`PNG_COLOR_TYPE_RGB`、level0无filter（OpenCV解码为BGR），均无alpha、逐像素无损。
 UE 5.8.2 的 ImageWrapper 没有 RGB 枚举，且彩色 PNG 使用 RGBA，故不能用它冒充三通道输出。
 深度是 `SCS_SceneDepth`、`PF_R32_FLOAT`、`RCM_MinMax` 原始厘米红通道，
 转换光轴毫米 uint16，四舍五入到最近整数；非有限、≤0、>3000 cm 为 0，不生成有效 65535。
@@ -216,3 +216,14 @@ v5实测：场景构造源码身份匹配，60/60帧，输入与独立真值哈�
 这是单帧、单机、很少次数的CPU诊断，不是UE端到端吞吐保证；候选尚未接入生产者或现场验收。
 实际UE的RGB子阶段还包含打包、量化、分配和运行时竞争，不能直接从纯编码时间相减推断各项成本。
 下一轮应先细分这些阶段，再衡量编码速度与写盘体积，不根据本表直接宣布10Hz达标。
+
+## S1c实际接续
+
+上述候选已在后续独立开发控制接入并重新UE编译，细分测量与两代正式三路线结果见[S1c](s1-route-capture.md)。
+传统PNG错误路径按引擎libPNG模式局部处理setjmp，不跨越非平凡C++对象。两代各900对、全部失败保留；
+最新采样合格而定位仍失跟，不覆盖上述历史短控制。
+
+历史构造源码可用`--geometry-source <frozen/ContinuousSlamControlGameMode.cpp>`显式指定；
+同份稳定字节用于摘要和固定recipe解析，报告不得覆盖输入/raw/源码，链接先于resolve拒绝。
+六条逐像素几何报告保留全图和固定内部/补集，均不自动接受标定。
+新准备额外冻结Entry.umap/BuiltData；已有两代清单未包含地图，不补写旧来源证明。

@@ -16,6 +16,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -52,9 +53,28 @@ void AContinuousSlamControlGameMode::BeginPlay() {
         || !FFileHelper::LoadFileToString(Text,*ConfigPath) || Text.Len()>1024*1024
         || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Config)
         || !Config.IsValid() || !Config->TryGetStringField(TEXT("new_root"),NewRoot)
-        || FPaths::IsRelative(NewRoot) || !BuildControlScene()) { Finish(2); return; }
+        || FPaths::IsRelative(NewRoot) || !ConfigureRoute() || !BuildControlScene()) { Finish(2); return; }
     Armed=true;
-    UE_LOG(LogTemp,Display,TEXT("SITP continuous primitive control armed; center wall optical depth is 200 cm."));
+    if (ResearchMode) {
+        // Set process-local fixture controls directly. Quoted ExecCmds can be
+        // mangled by Windows argument layers; read back effective values.
+        auto* FPS=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+        auto* Idle=IConsoleManager::Get().FindConsoleVariable(TEXT("t.IdleWhenNotForeground"));
+        auto* VSync=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+        if (!FPS || !Idle || !VSync) { Finish(2); return; }
+        FPS->Set(120.0f,ECVF_SetByCode); Idle->Set(0,ECVF_SetByCode); VSync->Set(0,ECVF_SetByCode);
+        if (FPS->GetFloat()!=120 || Idle->GetInt()!=0 || VSync->GetInt()!=0) { Finish(2); return; }
+        UE_LOG(LogTemp,Display,TEXT("SITP research route %s armed; verified MaxFPS=120 Idle=0 VSync=0; nominal 300 attempts at 10 Hz."),*RouteName);
+    } else UE_LOG(LogTemp,Display,TEXT("SITP continuous primitive control armed; center wall optical depth is 200 cm."));
+}
+
+bool AContinuousSlamControlGameMode::ConfigureRoute() {
+    if (!Config->HasField(TEXT("route"))) return true;
+    if (!Config->TryGetStringField(TEXT("route"),RouteName)
+        || RouteName.Len()!=FCString::Strlen(*RouteName)) return false;
+    FTCHARToUTF8 Name(*RouteName);
+    if (!ContinuousSlam::ParseResearchRoute(Name.Get(),Route)) return false;
+    ResearchMode=true; WatchdogSeconds=75; return true;
 }
 
 bool AContinuousSlamControlGameMode::BuildControlScene() {
@@ -74,7 +94,7 @@ bool AContinuousSlamControlGameMode::BuildControlScene() {
         return true;
     };
     // UE cube side=100 cm. Wall front is exactly X=200 cm, normal to +X.
-    // Camera X=0 throughout; lateral/vertical translation leaves optical-axis
+    // The legacy smoke keeps camera X=0; lateral/vertical translation leaves optical-axis
     // center depth at 200 cm. All distractors stay outside the center-ray path.
     if (!Box(FVector(201,0,160),FVector(.02,16,8),true)
         || !Box(FVector(50,0,-5),FVector(14,16,.1),true)) return false;
@@ -122,7 +142,15 @@ bool AContinuousSlamControlGameMode::StartCapture() {
         || !IntegerField(Config,TEXT("width"),Width)
         || !IntegerField(Config,TEXT("height"),Height)
         || !Config->TryGetNumberField(TEXT("hz"),Hz) || !FMath::IsFinite(Hz)
-        || Hz<=0 || Hz>1000 || Slots/Hz>25) return false;
+        || Hz<=0 || Hz>1000) return false;
+    if (ResearchMode) {
+        if (!Sequence.Equals(RouteName,ESearchCase::CaseSensitive)
+            || Slots!=300 || Hz!=10 || Width!=640 || Height!=480) return false;
+        RouteStartSimulation=GetWorld()->GetTimeSeconds();
+        // Privileged route phase stays in the private engine log, never input.
+        UE_LOG(LogTemp,Display,TEXT("SITP route origin route=%s t_sim_s=%.17g wall_s=%.17g"),
+            *RouteName,RouteStartSimulation,FPlatformTime::Seconds());
+    } else if (Slots/Hz>25) return false;
     return Recorder->StartContinuous(ControlCamera->GetCameraComponent(),NewRoot,
         Sequence,Attempt,Commit,Scene,Slots,static_cast<float>(Hz),Width,Height);
 }
@@ -130,13 +158,22 @@ bool AContinuousSlamControlGameMode::StartCapture() {
 void AContinuousSlamControlGameMode::Tick(float DeltaSeconds) {
     Super::Tick(DeltaSeconds);
     if (!Armed || Exiting) return;
-    if (FPlatformTime::Seconds()-BeginWall>=30) { Finish(3); return; }
+    if (FPlatformTime::Seconds()-BeginWall>=WatchdogSeconds) { Finish(3); return; }
     if (!IsValid(ControlCamera) || !IsValid(Recorder)) { Finish(2); return; }
     // Actual world simulation time drives continuous motion; the recorder samples
     // its own observed wall clock, never this path parameter or a nominal frame ID.
     const double Elapsed=GetWorld()->GetTimeSeconds()-BeginSimulation;
-    ControlCamera->SetActorLocation(FVector(0,35*FMath::Sin(.8*Elapsed),150+15*FMath::Sin(.47*Elapsed)));
-    ControlCamera->SetActorRotation(FRotator::ZeroRotator);
+    if (ResearchMode) {
+        ContinuousSlam::RoutePose Pose;
+        if (!ContinuousSlam::ResearchPose(Route,Started?GetWorld()->GetTimeSeconds()-RouteStartSimulation:0,Pose)) {
+            Finish(2); return;
+        }
+        ControlCamera->SetActorLocation(FVector(Pose.X,Pose.Y,Pose.Z));
+        ControlCamera->SetActorRotation(FRotator(0,Pose.Yaw,0));
+    } else {
+        ControlCamera->SetActorLocation(FVector(0,35*FMath::Sin(.8*Elapsed),150+15*FMath::Sin(.47*Elapsed)));
+        ControlCamera->SetActorRotation(FRotator::ZeroRotator);
+    }
     if (!Started && Elapsed>=.5) {
         if (!StartCapture()) { Finish(2); return; }
         Started=true;
