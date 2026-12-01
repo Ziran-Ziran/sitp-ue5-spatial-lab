@@ -1,3 +1,9 @@
+# S1a 新连续传感器合同（独立 v1）
+
+新增 `sitp_continuous_sensor/v1`，完整字段、时钟、格式和限制见 [S1 输入合同](s1-input-contract.md)。独立检查器为 `ue5/tools/continuous_slam_input.py`；拒绝静态来源、名义时钟、特权字段和路径扩展，保留全部计划 slot 的掉帧。`contract_ready` 不代表 UE 采集或 SLAM 验收，正式数据列表仍为空。
+
+新设计在 `experiments/slam/s1-control-v1.json`，由同入口 `--design` 校验；它单列 RGB/RGB-D、同场景开发/测试路线、资源与评分条件，尚未绑定数据或执行器。原 `experiments/*.json` 的历史语义及共享 validate_project 不变。下方历史 schema 不迁移、不回填；本次未改变历史坐标或动作协议。
+
 # 2026-12-01 范围说明
 
 现有 schema 和历史数据解释保持原样。新研究所需的协议扩展应单独版本化并配测试；本次没有改变坐标、时间、标定、模态或动作协议。旧规划/模态合同不是当前主线已实现的证明，当前目标见 research-plan.md。

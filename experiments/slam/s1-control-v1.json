@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "contract": "sitp_slam_design",
+  "stage": "mapping_localization",
+  "status": "design",
+  "runner_implemented": false,
+  "dataset_bound": false,
+  "accepted_sequences": [],
+  "sensor_contract": "sitp_continuous_sensor/v1",
+  "modality_tracks": ["rgb", "rgbd"],
+  "capture": {"w": 640, "h": 480, "target_hz": 10, "expected_frames": 300},
+  "planned_sequences": [
+    {"sequence_id": "dev-loop", "split": "development", "scene_id": "control-room-v1"},
+    {"sequence_id": "test-loop", "split": "test", "scene_id": "control-room-v1"},
+    {"sequence_id": "test-no-loop", "split": "test", "scene_id": "control-room-v1"}
+  ],
+  "seeds": [0, 1, 2],
+  "budget": {"wall_s": 600, "gpu_gib": 10, "ram_gib": 24},
+  "evaluation": {
+    "rgb_alignment": "Sim3_per_continuous_map",
+    "rgbd_alignment": "SE3_per_continuous_map",
+    "association_tolerance_s": 0.02,
+    "rpe_interval_s": 1,
+    "geometry_thresholds_m": [0.05, 0.1],
+    "failure_denominator": "all_scheduled_runs_and_slots",
+    "truth_access": "evaluation_process_only"
+  }
+}
