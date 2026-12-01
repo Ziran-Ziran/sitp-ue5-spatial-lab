@@ -1,3 +1,7 @@
+# R1官方TUM输入视图（2026-12-01）
+
+`ue5/tools/prepare_tum_rgb.py`仅为冻结官方fr1/room归档建立新目录：原始`rgb.txt`及其引用PNG逐字节保留在`input/datasets/tum/rgbd_dataset_freiburg1_room/`，`groundtruth.txt`只进入同根的`evaluation/`。不复制深度，不由真值补时间、内参或姿态。调用必须提供已核验的归档SHA-256；工具前后复核，拒绝覆盖和链接路径，失败留在原新输出目录。PNG签名检查与像素解码分别记录；此工具不验收UE标定，不变更sensor/v1或S1/R2准入。原方法TUM加载器按freiburg1路径选官方内参/畸变，须独立记录其预处理与subsample配置。实际1362张输入及限制见[R1执行记录](r1-compatibility.md)。目录分离是输入准备边界，并非OS访问沙箱；正式推理仍须约束可见路径，原生输出先冻结再独立评价。
+
 # S1c接续：公开解析控制与输入绑定
 
 S1c可选route只改变显式控制GameMode，不修改sensor/v1字段、坐标或真实时间语义。route协议单独冻结300次采样与偏差门槛；质量检查不读raw，最终绑定须核对两阶段input_sha256一致。RGB派生剥离深度，VO使用RGB、相机内参与t_sensor_s，不用路线/模拟时间求位姿。虽然raw/世界位姿不在input，公开sequence_id、t_sim_s减首帧值及路线公式仍足以恢复解析相机位置；目录隔离不保证信息隔离。本批属于公开解析控制，不能宣称隐藏路线盲测。未来R2须独立设计隐藏路径和方法可见元数据，再冻结合同。
