@@ -37,7 +37,7 @@ Linux/macOS 将解释器路径换成 `.venv/bin/python`。部分链接权限或�
 
 [S1a 连续输入合同](docs/s1-input-contract.md)已提供独立只读检查器。`experiments/slam/s1-control-v1.json` 是新的建图定位设计，使用上述 `--design` 校验；该阶段只提供合同；运行数据尚未绑定，基线未在 UE 验收。
 
-[S1b 离线管线与教学记录](docs/s1-offline-pipeline.md)提供显式连续生产者源码、CPU RGB VO、RGB派生、独立 ATE/RPE 评分和固定种子失败账本。已做合成控制及 Windows 小型 native 检查；UE 模块未编译，正式连续数据仍为0。生产者现场使用见[接口](docs/continuous-capture.md)。
+[S1b 管线](docs/s1-offline-pipeline.md)提供显式连续生产者、CPU RGB VO、RGB派生、独立 ATE/RPE 评分和固定种子失败账本。UE 5.8.2 模块编译及60帧内置几何控制的完整链路已通过；实际8.36Hz、VO38/60跟踪，正式研究路线仍未验收。全部负结果见[采集记录](docs/continuous-capture.md)，概念解释见[S1新手记录](docs/learning-record-2026-12-01-s1.md)。
 
 `experiments/*.json` 是**设计阶段的研究配置**，尚未绑定数据或训练/导航执行器；`validate_project.py` 只检查配置与数据边界，不启动实验。
 
