@@ -113,8 +113,11 @@ bool EncodeRGB(const TArray<uint8>& Data,int32 W,int32 H,TArray64<uint8>& PNG) {
     if (Data.Num()!=int64(W)*H*3) return false;
     png_image Image{}; Image.version=PNG_IMAGE_VERSION;
     Image.width=W; Image.height=H; Image.format=PNG_FORMAT_RGB;
-    png_alloc_size_t Size=0;
-    bool Good=png_image_write_to_memory(&Image,nullptr,&Size,0,Data.GetData(),0,nullptr)!=0;
+    // Local intermediate observations: use lossless fast compression and the
+    // documented upper bound. A sizing write would compress every frame twice.
+    Image.flags=PNG_IMAGE_FLAG_FAST;
+    png_alloc_size_t Size=PNG_IMAGE_PNG_SIZE_MAX(Image);
+    bool Good=true;
     if (Good && Size>0 && Size<=MAX_int64) {
         PNG.SetNumUninitialized(static_cast<int64>(Size));
         Good=png_image_write_to_memory(&Image,PNG.GetData(),&Size,0,Data.GetData(),0,nullptr)!=0;
@@ -273,6 +276,7 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
     Row->SetNumberField(TEXT("capture_start_monotonic_s"),Start);
     Row->SetNumberField(TEXT("capture_end_monotonic_s"),End);
     TArray64<uint8> ColorPNG,DepthPNG; FString ColorHash,DepthHash;
+    double RGBEncoded=End,DepthEncoded=End;
     if (Good) {
         TArray<uint8> Bytes; Bytes.SetNumUninitialized(Colors.Num()*3);
         TArray<uint16> Millimetres; Millimetres.SetNumUninitialized(Samples.Num());
@@ -280,9 +284,11 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
             Bytes[3*I]=Colors[I].R; Bytes[3*I+1]=Colors[I].G; Bytes[3*I+2]=Colors[I].B;
             Millimetres[I]=ContinuousSlam::DepthMillimetres(Samples[I].R);
         }
-        Good=EncodeRGB(Bytes,W,H,ColorPNG)
-            && Encode(Millimetres.GetData(),Millimetres.Num()*sizeof(uint16),W,H,ERGBFormat::Gray,16,DepthPNG)
-            && Hash(ColorPNG.GetData(),ColorPNG.Num(),ColorHash)
+        Good=EncodeRGB(Bytes,W,H,ColorPNG);
+        RGBEncoded=FPlatformTime::Seconds();
+        Good=Good && Encode(Millimetres.GetData(),Millimetres.Num()*sizeof(uint16),W,H,ERGBFormat::Gray,16,DepthPNG);
+        DepthEncoded=FPlatformTime::Seconds();
+        Good=Good && Hash(ColorPNG.GetData(),ColorPNG.Num(),ColorHash)
             && Hash(DepthPNG.GetData(),DepthPNG.Num(),DepthHash);
     }
     const double Encoded=FPlatformTime::Seconds();
@@ -316,9 +322,10 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
     if (!Json(Frames.Get(),Row) || !Json(Truth.Get(),Raw)) { StopContinuous(); return; }
     const double RowsSaved=FPlatformTime::Seconds();
     if (FParse::Param(FCommandLine::Get(),TEXT("SITPContinuousProfile"))) {
-        UE_LOG(LogTemp,Display,TEXT("SITP capture profile slot=%d readback_ms=%.3f encode_hash_ms=%.3f image_write_ms=%.3f row_write_ms=%.3f total_ms=%.3f"),
+        UE_LOG(LogTemp,Display,TEXT("SITP capture profile slot=%d readback_ms=%.3f encode_hash_ms=%.3f image_write_ms=%.3f row_write_ms=%.3f total_ms=%.3f rgb_encode_ms=%.3f depth_encode_ms=%.3f hash_ms=%.3f"),
             Clock->Slot,(End-Start)*1000,(Encoded-End)*1000,(ImagesSaved-Encoded)*1000,
-            (RowsSaved-ImagesSaved)*1000,(RowsSaved-Start)*1000);
+            (RowsSaved-ImagesSaved)*1000,(RowsSaved-Start)*1000,
+            (RGBEncoded-End)*1000,(DepthEncoded-RGBEncoded)*1000,(Encoded-DepthEncoded)*1000);
     }
     if (DiskFailure) { StopContinuous(); return; }
     if (Clock->Complete()) { Completed=CompleteCapture(); StopContinuous(); }
