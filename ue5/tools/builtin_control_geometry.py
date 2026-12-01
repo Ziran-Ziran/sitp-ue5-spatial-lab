@@ -18,11 +18,17 @@ from inspect_slam_input import linked
 
 RECIPE='sitp_builtin_primitive_optical_plane/v1'
 SOURCE=Path(__file__).resolve().parents[1]/'GSVSLAM/Source/GSVSLAM/ContinuousSlamControlGameMode.cpp'
+SOURCE_NAME=SOURCE.name
+SOURCE_MAX_BYTES=1024*1024
 
 
 def load_geometry(path=SOURCE):
     """Recognize this fixed recipe in C++; never eval or execute source expressions."""
-    source=intake.regular(Path(path),1024*1024).decode('utf-8')
+    return _parse_geometry(intake.regular(Path(path),SOURCE_MAX_BYTES))
+
+
+def _parse_geometry(source_bytes):
+    source=source_bytes.decode('utf-8')
     calls=re.findall(r'!?Box\(FVector\(([^()]*)\),FVector\(([^()]*)\),([^()]*)\)',source)
     normalized=[tuple(re.sub(r'\s+','',part) for part in call) for call in calls]
     require(normalized==[
@@ -106,19 +112,25 @@ def _statistics(errors, counts):
         within_1mm_pixels=int(np.sum(values<=1)),above_1mm_pixels=int(np.sum(values>1)))
 
 
-def evaluate(input_root, raw_root, scene_definition):
+def evaluate(input_root, raw_root, scene_definition, geometry_source=None):
     """Return evidence only; files remain frozen, no acceptance threshold is inferred."""
+    explicit_source=geometry_source is not None
     result=dict(contract='sitp_builtin_geometry_evaluation',schema_version=1,contract_ready=False,
         calibration_accepted=False,geometry_provenance_verified=False,artifacts_unchanged=False,
-        truth_access='independent_evaluation_only',comparison_reference='current_builtin_recipe',
+        truth_access='independent_evaluation_only',
+        comparison_reference='frozen_builtin_recipe' if explicit_source else 'current_builtin_recipe',
+        geometry_source_kind='explicit_frozen_source' if explicit_source else 'current_checkout',
         errors=[],warnings=[],regions={},frames=[])
     try:
         sensor,raw,scene=map(lambda p:Path(p).absolute(),[input_root,raw_root,scene_definition])
-        require(not any(linked(p) for p in [sensor,raw,scene,SOURCE]),'unsafe_geometry_path')
+        source=Path(geometry_source if explicit_source else SOURCE).absolute()
+        require(not any(linked(p) for p in [sensor,raw,scene,source]),'unsafe_geometry_path')
         require(sensor.is_dir() and raw.is_dir(),'missing_geometry_roots')
         a,b=sensor.resolve(),raw.resolve()
         require(not a.is_relative_to(b) and not b.is_relative_to(a),'geometry_roots_must_be_separate')
         require(not any(scene.resolve().is_relative_to(p) for p in [a,b]),'scene_definition_inside_inputs')
+        require(source.name==SOURCE_NAME,'invalid_geometry_source_name')
+        require(not any(source.resolve().is_relative_to(p) for p in [a,b]),'geometry_source_inside_inputs')
         audit=intake.inspect(sensor)
         require(audit['contract_ready'] and audit['modality']=='rgbd','valid_rgbd_input_required')
         snapshots={}
@@ -128,24 +140,25 @@ def evaluate(input_root, raw_root, scene_definition):
         frames_bytes=read(sensor/'frames.jsonl',64*1024*1024)
         raw_meta_bytes=read(raw/'capture.json',1024*1024)
         truth_bytes=read(raw/'truth.jsonl',128*1024*1024)
-        scene_bytes=read(scene,1024*1024); source_bytes=read(SOURCE,1024*1024)
+        scene_bytes=read(scene,1024*1024); source_bytes=read(source,SOURCE_MAX_BYTES)
         sequence=intake.parse_json(sequence_bytes); definition=intake.parse_json(scene_bytes)
         require(sequence['scene_sha256']==hashlib.sha256(scene_bytes).hexdigest(),'scene_definition_hash_mismatch')
         require(isinstance(definition,dict) and definition.get('recipe')==RECIPE,'unsupported_geometry_recipe')
         hashes=definition.get('source_and_direct_assets_sha256')
         require(isinstance(hashes,dict) and all(isinstance(k,str) and intake.digest(v) for k,v in hashes.items()),
                 'invalid_scene_source_hashes')
-        declared=[v for k,v in hashes.items() if k.replace('\\','/').split('/')[-1]==SOURCE.name]
+        declared=[v for k,v in hashes.items() if k.replace('\\','/').split('/')[-1]==SOURCE_NAME]
         require(len(declared)==1,'scene_geometry_source_identity_missing')
         source_hash=hashlib.sha256(source_bytes).hexdigest()
-        result.update(geometry_provenance_verified=declared[0]==source_hash,
-            geometry_source_sha256=source_hash,declared_geometry_source_sha256=declared[0],
+        provenance_verified=declared[0]==source_hash
+        result.update(geometry_source_sha256=source_hash,declared_geometry_source_sha256=declared[0],
             scene_sha256=sequence['scene_sha256'],recipe=RECIPE,input_sha256=audit['input_sha256'],
             provenance_scope='geometry_recipe_source_only_not_transitive_engine_assets',
             cube_side_cm=100,interior_rule='3x3_valid_expected_depth_range_le_max_10mm_1percent',
             center_region='centered_64x64_pixels_clipped_to_image')
-        if not result['geometry_provenance_verified']:
-            result['warnings'].append('capture_source_differs_from_current_geometry_reference')
+        if not provenance_verified:
+            result['warnings'].append('capture_source_differs_from_explicit_frozen_geometry_reference' if explicit_source
+                                      else 'capture_source_differs_from_current_geometry_reference')
         result['warnings'].append('comparison_does_not_establish_full_calibration_or_scene_acceptance')
         meta=intake.parse_json(raw_meta_bytes)
         fields={'schema_version','contract','complete','sequence_id','attempt_id','producer_commit',
@@ -161,7 +174,7 @@ def evaluate(input_root, raw_root, scene_definition):
         frames=[intake.parse_json(x) for x in frames_bytes.splitlines()]
         truths=[intake.parse_json(x) for x in truth_bytes.splitlines()]
         require(len(truths)==len(frames)==sequence['expected_frames'],'raw_truth_slot_count_mismatch')
-        boxes=load_geometry(SOURCE)
+        boxes=_parse_geometry(source_bytes)
         k=sequence['calibration']; h,w=k['h'],k['w']
         center=np.zeros((h,w),bool)
         center[max(0,(h-64)//2):min(h,(h+64)//2),max(0,(w-64)//2):min(w,(w+64)//2)]=True
@@ -207,7 +220,7 @@ def evaluate(input_root, raw_root, scene_definition):
         again=intake.inspect(sensor)
         require(again['contract_ready'] and again['input_sha256']==audit['input_sha256'],'sensor_changed_during_evaluation')
         require(all(intake.regular(p,limit)==data for p,(data,limit) in snapshots.items()),'artifacts_changed_during_evaluation')
-        result.update(contract_ready=True,artifacts_unchanged=True,
+        result.update(contract_ready=True,artifacts_unchanged=True,geometry_provenance_verified=provenance_verified,
             frozen_sha256={str(p.relative_to(sensor)) if p.is_relative_to(sensor) else
                            'raw/'+p.name if p.is_relative_to(raw) else p.name:
                            hashlib.sha256(data).hexdigest() for p,(data,_) in snapshots.items()})
@@ -221,17 +234,21 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input',type=Path); parser.add_argument('raw_truth',type=Path)
     parser.add_argument('--scene-definition',required=True,type=Path)
+    parser.add_argument('--geometry-source',type=Path,help='frozen ContinuousSlamControlGameMode.cpp from capture time')
     parser.add_argument('--report',type=Path)
     args=parser.parse_args()
-    result=evaluate(args.input,args.raw_truth,args.scene_definition)
+    result=evaluate(args.input,args.raw_truth,args.scene_definition,geometry_source=args.geometry_source)
     if args.report is not None:
         try:
             report=args.report.absolute()
             require(not linked(report) and not linked(report.parent),'unsafe_report_path')
-            require(not any(report.resolve().is_relative_to(p.resolve()) for p in [args.input,args.raw_truth]),
+            resolved_report=report.resolve()
+            require(not any(resolved_report.is_relative_to(p.resolve()) for p in [args.input,args.raw_truth]),
                     'report_inside_input_artifacts')
-            require(report.resolve()!=args.scene_definition.resolve() and report.resolve()!=SOURCE.resolve(),
-                    'report_overlaps_evidence')
+            evidence=[args.scene_definition,SOURCE]
+            if args.geometry_source is not None:
+                evidence.append(args.geometry_source)
+            require(all(resolved_report!=p.resolve() for p in evidence),'report_overlaps_evidence')
             with report.open('x',encoding='utf-8') as output:
                 output.write(json.dumps(result,allow_nan=False,indent=2)+'\n')
         except (OSError,ValueError):
