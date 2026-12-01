@@ -12,6 +12,8 @@
 #include "Math/PerspectiveMatrix.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -283,6 +285,7 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
             && Hash(ColorPNG.GetData(),ColorPNG.Num(),ColorHash)
             && Hash(DepthPNG.GetData(),DepthPNG.Num(),DepthHash);
     }
+    const double Encoded=FPlatformTime::Seconds();
     // Failure before publication is a dropped observed attempt. A partial disk write
     // remains as evidence and aborts the prefix; it is never deleted to pass intake.
     bool DiskFailure=false;
@@ -293,6 +296,7 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
             Good=false; DiskFailure=true;
         }
     }
+    const double ImagesSaved=FPlatformTime::Seconds();
     if (Good) {
         Row->SetStringField(TEXT("status"),TEXT("captured")); Null(Row,TEXT("failure_reason"));
         Row->SetNumberField(TEXT("rgb_t_sim_s"),Sim); Row->SetNumberField(TEXT("depth_t_sim_s"),Sim);
@@ -310,6 +314,12 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
     const double R[]={X.X,Y.X,Z.X,X.Y,Y.Y,Z.Y,X.Z,Y.Z,Z.Z}, T[]={P.X,P.Y,P.Z};
     Raw->SetArrayField(TEXT("ue_rotation"),Numbers(R,9)); Raw->SetArrayField(TEXT("ue_translation_cm"),Numbers(T,3));
     if (!Json(Frames.Get(),Row) || !Json(Truth.Get(),Raw)) { StopContinuous(); return; }
+    const double RowsSaved=FPlatformTime::Seconds();
+    if (FParse::Param(FCommandLine::Get(),TEXT("SITPContinuousProfile"))) {
+        UE_LOG(LogTemp,Display,TEXT("SITP capture profile slot=%d readback_ms=%.3f encode_hash_ms=%.3f image_write_ms=%.3f row_write_ms=%.3f total_ms=%.3f"),
+            Clock->Slot,(End-Start)*1000,(Encoded-End)*1000,(ImagesSaved-Encoded)*1000,
+            (RowsSaved-ImagesSaved)*1000,(RowsSaved-Start)*1000);
+    }
     if (DiskFailure) { StopContinuous(); return; }
     if (Clock->Complete()) { Completed=CompleteCapture(); StopContinuous(); }
 }
