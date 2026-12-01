@@ -1,3 +1,11 @@
+# S1b 估计与独立评价合同（v1）
+
+新增 `sitp_slam_run/v1`、`sitp_slam_truth/v1` 及只读评分，严格字段、Twc方向、分段对齐与失败分母见 [离线管线](s1-offline-pipeline.md)。原生估计与评价根必须分离，RGB/深度条件单列；RGB派生不改变图像/K/时钟，评价重绑另行验证。
+
+[新连续生产者](continuous-capture.md)仅新增显式组件，旧Recorder/静态回放不变。raw相机旋转为UE局部轴列组成的row-major矩阵；B=[[0,1,0],[0,0,-1],[1,0,0]]，t_cv=B t_UE_cm/100，R_cv=B R_UE Bᵀ；最终Twc为右手米制相机到世界变换。真值未知保留null，评分不插值跨缺测，不将角色脚底当相机。
+
+上述源码/CPU控制不构成UE模块编译或现场采集验收，正式连续输入仍为0；下方历史合同维持原解释，不迁移旧时间/坐标。
+
 # S1a 新连续传感器合同（独立 v1）
 
 新增 `sitp_continuous_sensor/v1`，完整字段、时钟、格式和限制见 [S1 输入合同](s1-input-contract.md)。独立检查器为 `ue5/tools/continuous_slam_input.py`；拒绝静态来源、名义时钟、特权字段和路径扩展，保留全部计划 slot 的掉帧。`contract_ready` 不代表 UE 采集或 SLAM 验收，正式数据列表仍为空。

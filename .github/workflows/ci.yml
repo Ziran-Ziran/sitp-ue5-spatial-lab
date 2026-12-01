@@ -46,5 +46,8 @@ jobs:
           cache-dependency-path: requirements/slam.txt
       - run: python -m pip install -r requirements/dev.txt
       - run: python ue5/tools/continuous_slam_input.py --design experiments/slam/s1-control-v1.json
+      - name: Compile standalone Windows capture CPU controls
+        if: runner.os == 'Windows'
+        run: python scripts/check_capture_native.py
       - run: python -m unittest discover -s tests -v
       - run: python -m unittest discover -s ue5/tools -p "test_*.py" -v

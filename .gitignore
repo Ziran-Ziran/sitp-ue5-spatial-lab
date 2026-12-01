@@ -117,3 +117,8 @@ Thumbs.db
 
 # S1 continuous sensor contract and teaching record.
 !/docs/s1-input-contract.md
+
+# S1 offline pipeline and continuous producer evidence.
+!/docs/s1-offline-pipeline.md
+!/docs/continuous-capture.md
+!/docs/learning-record-2026-12-01-s1.md

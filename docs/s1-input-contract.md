@@ -70,3 +70,6 @@ python -m unittest discover -s ue5/tools -p "test_continuous_slam_input.py" -v
 - 原 SITP 暂存 diff 哈希仍与 S0 相同；未改场景、原始输入、教学暂存或历史失败。源码/文档内部相对链接已核实。
 
 发布白名单检查与远端 CI 结果以 PR 验证记录为准。S1a 的离线合同不等于 S1 基线复现完成；下一步仍需 UE 连续生产者与解析标定/尺度控制，及 RGB 基线适配和独立评分器，现场任务另行授权。
+
+
+后续进展：S1b 的生产者源码、RGB弱基线与独立评分已完成离线实现，见 [离线管线与教学](s1-offline-pipeline.md)。本文件的 S1a 历史测试数字保持原样，UE现场验收和正式连续数据仍未完成。
