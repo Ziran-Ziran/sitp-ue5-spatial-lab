@@ -107,26 +107,45 @@ bool Encode(const void* Data,int64 Size,int32 W,int32 H,ERGBFormat Format,int32 
 bool SaveBytes(const FString& Path,const TArray64<uint8>& Data) {
     auto File=NewFile(Path); return File && Write(File.Get(),Data.GetData(),Data.Num()) && File->Close();
 }
+#ifdef _MSC_VER
+#pragma warning(push)
+// Same narrow libPNG setjmp warning treatment as UE ImageWrapper. No automatic
+// C++ object with a nontrivial destructor is created across the jump below.
+#pragma warning(disable:4611)
+#endif
 bool EncodeRGB(const TArray<uint8>& Data,int32 W,int32 H,TArray64<uint8>& PNG) {
     // UE 5.8 ImageWrapper supports RGBA/BGRA/Gray, not packed RGB. Use the
     // engine's existing libPNG simplified API; no added codec or model download.
-    if (Data.Num()!=int64(W)*H*3) return false;
-    png_image Image{}; Image.version=PNG_IMAGE_VERSION;
-    Image.width=W; Image.height=H; Image.format=PNG_FORMAT_RGB;
-    // Local intermediate observations: use lossless fast compression and the
-    // documented upper bound. A sizing write would compress every frame twice.
-    Image.flags=PNG_IMAGE_FLAG_FAST;
-    png_alloc_size_t Size=PNG_IMAGE_PNG_SIZE_MAX(Image);
-    bool Good=true;
-    if (Good && Size>0 && Size<=MAX_int64) {
-        PNG.SetNumUninitialized(static_cast<int64>(Size));
-        Good=png_image_write_to_memory(&Image,PNG.GetData(),&Size,0,Data.GetData(),0,nullptr)!=0;
-        if (Good) PNG.SetNum(static_cast<int64>(Size));
-    } else Good=false;
-    png_image_free(&Image);
-    if (!Good) PNG.Reset();
-    return Good;
+    if (W<1 || H<1 || Data.Num()!=int64(W)*H*3) return false;
+    png_structp Writer=png_create_write_struct(PNG_LIBPNG_VER_STRING,nullptr,nullptr,nullptr);
+    if (!Writer) return false;
+    png_infop Info=png_create_info_struct(Writer);
+    if (!Info) { png_destroy_write_struct(&Writer,nullptr); return false; }
+    // No C++ automatic object is constructed across libPNG's error longjmp.
+    if (setjmp(png_jmpbuf(Writer))) {
+        png_destroy_write_struct(&Writer,&Info); PNG.Reset(); return false;
+    }
+    png_set_write_fn(Writer,&PNG,[](png_structp Png,png_bytep Bytes,png_size_t Count) {
+        auto* Output=static_cast<TArray64<uint8>*>(png_get_io_ptr(Png));
+        Output->Append(Bytes,static_cast<int64>(Count));
+    },nullptr);
+    png_set_IHDR(Writer,Info,W,H,8,PNG_COLOR_TYPE_RGB,PNG_INTERLACE_NONE,
+        PNG_COMPRESSION_TYPE_DEFAULT,PNG_FILTER_TYPE_DEFAULT);
+    png_set_sRGB(Writer,Info,PNG_sRGB_INTENT_PERCEPTUAL);
+    // Lossless local observations: level 0 avoids the measured RGB compression
+    // bottleneck. Increased file size is recorded, never traded for pixels.
+    png_set_compression_level(Writer,0);
+    png_set_filter(Writer,PNG_FILTER_TYPE_BASE,PNG_FILTER_NONE);
+    png_write_info(Writer,Info);
+    for(int32 Row=0;Row<H;++Row)
+        png_write_row(Writer,const_cast<png_bytep>(Data.GetData()+int64(Row)*W*3));
+    png_write_end(Writer,Info);
+    png_destroy_write_struct(&Writer,&Info);
+    return !PNG.IsEmpty();
 }
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 }
 
 UContinuousSlamRecorderComponent::UContinuousSlamRecorderComponent() {

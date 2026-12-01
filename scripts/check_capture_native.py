@@ -75,7 +75,8 @@ def check_native(new_output=None):
             sha256_multiblock_matches_hashlib=matched,sha256_multiblock=expected,
             ue_module_compiled=False,ue_started=False,compiler_family='existing_MSVC')
     files=[source,root/'ue5/GSVSLAM/Source/GSVSLAM/ContinuousSlamCore.h',
-           root/'ue5/GSVSLAM/Source/GSVSLAM/ContinuousSlamWindowsHash.h']
+           root/'ue5/GSVSLAM/Source/GSVSLAM/ContinuousSlamWindowsHash.h',
+           root/'ue5/GSVSLAM/Source/GSVSLAM/ContinuousSlamRoute.h']
     result['source_sha256']={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     (output/'result.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8',newline='\n')
     return result
