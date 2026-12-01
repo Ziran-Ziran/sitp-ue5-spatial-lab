@@ -90,8 +90,8 @@ bool AContinuousSlamControlGameMode::BuildControlScene() {
     auto* Sky=GetWorld()->SpawnActor<ASkyLight>();
     auto* Fill=GetWorld()->SpawnActor<APointLight>(FVector(0,-180,270),FRotator::ZeroRotator);
     if (!Sun || !Sky || !Fill) return false;
-    Sun->SetActorRotation(FRotator(-25,-20,0));
     Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+    Sun->SetActorRotation(FRotator(-25,-20,0));
     Sun->GetLightComponent()->SetIntensity(5.0f);
     Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
     Sky->GetLightComponent()->SetIntensity(1.0f);
@@ -150,7 +150,9 @@ void AContinuousSlamControlGameMode::Finish(uint8 Status) {
     Exiting=true; Armed=false;
     if (Recorder) Recorder->StopContinuous();
     UE_LOG(LogTemp,Display,TEXT("SITP continuous primitive control exit status %u; existing output retained."),Status);
-    FPlatformMisc::RequestExitWithStatus(false,Status);
+    // The editor/game main loop can overwrite a deferred nonzero Windows quit
+    // code. Streams are already explicitly closed; force failure status only.
+    FPlatformMisc::RequestExitWithStatus(Status!=0,Status);
 }
 
 void AContinuousSlamControlGameMode::EndPlay(const EEndPlayReason::Type Reason) {

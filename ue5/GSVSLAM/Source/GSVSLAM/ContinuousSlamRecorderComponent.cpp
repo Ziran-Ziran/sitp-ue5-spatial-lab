@@ -200,10 +200,12 @@ bool UContinuousSlamRecorderComponent::StartContinuous(UCameraComponent* Camera,
         C->FOVAngle=FOV; C->bUseCustomProjectionMatrix=true;
         C->CustomProjectionMatrix=FReversedZPerspectiveMatrix(FMath::DegreesToRadians(double(FOV))*.5,
             double(W),double(H),double(GNearClippingPlane));
+        // OnRegister -> UpdateShowFlags copies the archetype flags. Apply our
+        // explicit sensor flags AFTER registration, then guard them every tick.
+        C->RegisterComponent();
         C->ShowFlags.SetMotionBlur(false); C->ShowFlags.SetTemporalAA(false);
         C->ShowFlags.SetAntiAliasing(false); C->ShowFlags.SetScreenPercentage(false);
         C->ShowFlags.SetPostProcessMaterial(false);
-        C->RegisterComponent();
     }
     auto& PP=RGB->PostProcessSettings; RGB->PostProcessBlendWeight=1;
     PP.bOverride_AutoExposureMethod=true; PP.AutoExposureMethod=AEM_Manual;
@@ -219,15 +221,19 @@ bool UContinuousSlamRecorderComponent::StartContinuous(UCameraComponent* Camera,
 void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type,FActorComponentTickFunction* Tick) {
     Super::TickComponent(Delta,Type,Tick);
     if (!Running || !Clock || !Clock->Due(FPlatformTime::Seconds())) return;
+    auto Abort=[this](const TCHAR* Reason) {
+        UE_LOG(LogTemp,Warning,TEXT("Continuous SLAM stopped: %s; prefix retained."),Reason);
+        StopContinuous();
+    };
     if (!IsValid(Target) || Target->ProjectionMode!=ECameraProjectionMode::Perspective
         || Target->FieldOfView!=FOV || RGBTarget->SizeX!=W || RGBTarget->SizeY!=H
-        || DepthTarget->SizeX!=W || DepthTarget->SizeY!=H) { StopContinuous(); return; }
+        || DepthTarget->SizeX!=W || DepthTarget->SizeY!=H) { Abort(TEXT("camera_or_resolution_changed")); return; }
     const FMatrix FixedProjection=FReversedZPerspectiveMatrix(FMath::DegreesToRadians(double(FOV))*.5,
         double(W),double(H),double(GNearClippingPlane));
     for(auto* C:{RGB.Get(),Depth.Get()}) {
         if (!C->bUseCustomProjectionMatrix || C->CustomProjectionMatrix!=FixedProjection || C->FOVAngle!=FOV
             || C->ShowFlags.PostProcessMaterial || C->ShowFlags.TemporalAA
-            || C->ShowFlags.AntiAliasing || C->ShowFlags.ScreenPercentage) { StopContinuous(); return; }
+            || C->ShowFlags.AntiAliasing || C->ShowFlags.ScreenPercentage) { Abort(TEXT("projection_or_show_flags_changed")); return; }
     }
     if (RGB->PostProcessBlendWeight!=1 || !RGB->PostProcessSettings.bOverride_AutoExposureMethod
         || !RGB->PostProcessSettings.bOverride_AutoExposureBias
@@ -241,10 +247,10 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
         || RGB->PostProcessSettings.SceneFringeIntensity!=0
         || RGB->TextureTarget!=RGBTarget || Depth->TextureTarget!=DepthTarget
         || RGB->CaptureSource!=SCS_FinalColorLDR || Depth->CaptureSource!=SCS_SceneDepth) {
-        StopContinuous(); return;
+        Abort(TEXT("exposure_or_render_source_changed")); return;
     }
     const double Start=FPlatformTime::Seconds(), Sim=GetWorld()->GetTimeSeconds();
-    if (!Clock->Begin(Start,Sim)) { StopContinuous(); return; }
+    if (!Clock->Begin(Start,Sim)) { Abort(TEXT("attempt_clock_rejected")); return; }
     const FTransform Pose=Target->GetComponentTransform();
     RGB->SetWorldLocationAndRotation(Pose.GetLocation(),Pose.GetRotation());
     Depth->SetWorldLocationAndRotation(Pose.GetLocation(),Pose.GetRotation());
@@ -259,7 +265,7 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
         && Colors.Num()==W*H && Samples.Num()==W*H;
     // End time is readback completion, not PNG/file encoding time.
     const double End=FPlatformTime::Seconds();
-    if (!Clock->End(End)) { StopContinuous(); return; }
+    if (!Clock->End(End)) { Abort(TEXT("readback_clock_rejected")); return; }
     FObject Row=Object(); Row->SetNumberField(TEXT("frame_id"),Clock->Slot);
     Row->SetNumberField(TEXT("t_sensor_s"),Start); Row->SetNumberField(TEXT("t_sim_s"),Sim);
     Row->SetNumberField(TEXT("capture_start_monotonic_s"),Start);
