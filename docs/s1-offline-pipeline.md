@@ -1,13 +1,13 @@
 # S1b 两小时离线推进计划与接口
 
-从 2026-12-01 17:19（Asia/Shanghai）起推进约两小时。承接 S1a/PR #45。本轮不启动 UE、不下载模型、不运行 GPU，不改原 SITP 暂存教学、场景、旧数据或失败。该研究 worktree 已独立，工作分支 codex/s1-offline-pipeline。
+从 2026-12-01 17:19（Asia/Shanghai）起推进约两小时。承接 S1a/PR #45。前半程只做离线检查；用户随后明确答复“全部开放”，继续使用当前设备现有 UE 工具链验证。不改原 SITP 暂存教学、场景、旧数据或失败。该研究 worktree 已独立，工作分支 codex/s1-offline-pipeline。
 
 ## 工作顺序
 
 - [x] 独立评分：新增 ue5/tools/slam_evaluation.py 与合成测试，验证 ATE/RPE、Sim(3)/SE(3)、丢帧/失败/多图分母及产物不可变。
 - [x] RGB 基线：新增 sensor-only 的 CPU 单目 VO 与新合同适配，输出下述估计格式；不使用深度或评价根。不将逐对单位平移当米制尺度，非 SLAM/无回环。
 - [x] 连续生产者：在保留旧 Recorder 的前提下提供独立 UE 源码与 CPU 可测写出核心；记录采样而非回填时间、RGB/深度配对、全部 slot 及独立相机真值。未编译或现场验收的部分明确标注。
-- [ ] 集成：合成连续图像→RGB 基线→独立评分，保存失败控制；更新数据合同/路线图/教学，独立审查，运行项目检查并通过堆叠 PR 上传。
+- [x] 离线集成：合成连续图像→RGB 基线→独立评分，保存失败控制；独立审查后通过堆叠 PR #47 上传，CI 与授权后的 UE 验证单独记录。
 
 实现任务一次只分派一个子代理；评分、生产者与根代理的基线文件边界分离。共享工程 bundle 和历史 schema 不改。
 
@@ -25,7 +25,7 @@ estimates.jsonl 每行严格字段：frame_id、t_sensor_s、status、map_id、T
 
 ## 当前限制
 
-正式连续 UE 数据仍为0。没有 UE/ORB 本机编译、现场采集、模型 R1/R2 或稠密几何成绩。上述计分合同先用可解析合成控制验收，未来现场任务须另外授权并复核设备、场景、渲染与时间来源。
+正式研究连续 UE 数据仍为0。UE 5.8.2 的 UHT/UBT 编译已通过；没有 ORB 编译、模型 R1/R2 或稠密几何成绩。计分合同先用可解析合成控制验收，授权后的现场控制及其局限另报。
 
 ## 运行入口与隔离
 
@@ -88,4 +88,4 @@ python scripts/check_capture_native.py --out <NEW-native-check-root>
 
 脚本只发现已有 MSVC，用固定批处理命令和明确环境路径编译小型控制，不安装工具、不启动 UE/UHT/UBT。输出保留源哈希、编译日志和执行结果；含 `&` 的目录已先复现命令路径解析失败再修复为固定 compile.cmd + cwd。测试强制启用断言。系统 SHA256 的1048699字节多块控制与 Python hashlib 交叉匹配，摘要为 `1d602401b788270b43730edfe20aca94d26ef1085f9accda724b8c0d69782564`。
 
-生产者与系统散列目前仅支持 Windows；非 Windows/Shipping fail closed，native 检查非 Windows 退出77表示跳过。Windows CI 会额外运行本检查；跨平台 Python 控制分别运行。组件详见 [连续采集接口](continuous-capture.md)。UE模块、渲染同帧一致性、真实颜色/深度/标定和场景资产完整性仍需另行授权的现场验收。
+生产者与系统散列目前仅支持 Windows；非 Windows/Shipping fail closed，native 检查非 Windows 退出77表示跳过。Windows CI 会额外运行本检查；跨平台 Python 控制分别运行。组件详见 [连续采集接口](continuous-capture.md)。UE模块编译已通过；渲染同帧一致性、真实颜色/深度/标定和正式场景资产完整性仍按现场证据分别判断。

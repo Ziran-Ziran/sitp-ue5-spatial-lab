@@ -1,5 +1,6 @@
 """Calibrated two-view CPU controls and sensor-only replay accounting."""
 import hashlib
+from itertools import chain, repeat
 import json
 from pathlib import Path
 import tempfile
@@ -136,7 +137,11 @@ class ReplayTests(unittest.TestCase):
 
     def test_wall_budget_failure_has_every_slot_and_no_fabricated_pose(self):
         out=self.root.parent/'run'
-        run=vo.run(self.root,out,wall_budget_s=1e-12)
+        # A real sub-tick budget need not expire before the first frame on Windows.
+        # Advance one coarse tick before replay, then allow repeated clock reads.
+        clock=chain([100.],repeat(100.015625))
+        with patch.object(vo.time,'monotonic',side_effect=clock):
+            run=vo.run(self.root,out,wall_budget_s=.01)
         rows=[json.loads(line) for line in (out/'estimates.jsonl').read_text(encoding='utf-8').splitlines()]
         self.assertEqual(run['status'],'failed')
         self.assertEqual(run['failure_reason'],'wall_budget_exceeded')

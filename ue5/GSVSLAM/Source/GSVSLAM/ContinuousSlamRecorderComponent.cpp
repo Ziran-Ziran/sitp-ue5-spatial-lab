@@ -19,6 +19,9 @@
 #include "Dom/JsonObject.h"
 #include "RenderingThread.h"
 #include "TextureResource.h"
+THIRD_PARTY_INCLUDES_START
+#include "png.h"
+THIRD_PARTY_INCLUDES_END
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -102,6 +105,23 @@ bool Encode(const void* Data,int64 Size,int32 W,int32 H,ERGBFormat Format,int32 
 bool SaveBytes(const FString& Path,const TArray64<uint8>& Data) {
     auto File=NewFile(Path); return File && Write(File.Get(),Data.GetData(),Data.Num()) && File->Close();
 }
+bool EncodeRGB(const TArray<uint8>& Data,int32 W,int32 H,TArray64<uint8>& PNG) {
+    // UE 5.8 ImageWrapper supports RGBA/BGRA/Gray, not packed RGB. Use the
+    // engine's existing libPNG simplified API; no added codec or model download.
+    if (Data.Num()!=int64(W)*H*3) return false;
+    png_image Image{}; Image.version=PNG_IMAGE_VERSION;
+    Image.width=W; Image.height=H; Image.format=PNG_FORMAT_RGB;
+    png_alloc_size_t Size=0;
+    bool Good=png_image_write_to_memory(&Image,nullptr,&Size,0,Data.GetData(),0,nullptr)!=0;
+    if (Good && Size>0 && Size<=MAX_int64) {
+        PNG.SetNumUninitialized(static_cast<int64>(Size));
+        Good=png_image_write_to_memory(&Image,PNG.GetData(),&Size,0,Data.GetData(),0,nullptr)!=0;
+        if (Good) PNG.SetNum(static_cast<int64>(Size));
+    } else Good=false;
+    png_image_free(&Image);
+    if (!Good) PNG.Reset();
+    return Good;
+}
 }
 
 UContinuousSlamRecorderComponent::UContinuousSlamRecorderComponent() {
@@ -126,6 +146,7 @@ bool UContinuousSlamRecorderComponent::StartContinuous(UCameraComponent* Camera,
         || Camera->ProjectionMode!=ECameraProjectionMode::Perspective
         || !FMath::IsFinite(Camera->FieldOfView) || Camera->FieldOfView<=1 || Camera->FieldOfView>=179
         || FPaths::IsRelative(NewRoot)) return false;
+    Completed=false;
     Root=NewRoot; FPaths::NormalizeDirectoryName(Root);
     if (!SafeDirectory(Root,true) || !SafeDirectory(Root/TEXT("input"),true)
         || !SafeDirectory(Root/TEXT("input/rgb"),true) || !SafeDirectory(Root/TEXT("input/depth"),true)
@@ -251,7 +272,7 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
             Bytes[3*I]=Colors[I].R; Bytes[3*I+1]=Colors[I].G; Bytes[3*I+2]=Colors[I].B;
             Millimetres[I]=ContinuousSlam::DepthMillimetres(Samples[I].R);
         }
-        Good=Encode(Bytes.GetData(),Bytes.Num(),W,H,ERGBFormat::RGB,8,ColorPNG)
+        Good=EncodeRGB(Bytes,W,H,ColorPNG)
             && Encode(Millimetres.GetData(),Millimetres.Num()*sizeof(uint16),W,H,ERGBFormat::Gray,16,DepthPNG)
             && Hash(ColorPNG.GetData(),ColorPNG.Num(),ColorHash)
             && Hash(DepthPNG.GetData(),DepthPNG.Num(),DepthHash);
@@ -284,7 +305,7 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
     Raw->SetArrayField(TEXT("ue_rotation"),Numbers(R,9)); Raw->SetArrayField(TEXT("ue_translation_cm"),Numbers(T,3));
     if (!Json(Frames.Get(),Row) || !Json(Truth.Get(),Raw)) { StopContinuous(); return; }
     if (DiskFailure) { StopContinuous(); return; }
-    if (Clock->Complete()) { CompleteCapture(); StopContinuous(); }
+    if (Clock->Complete()) { Completed=CompleteCapture(); StopContinuous(); }
 }
 
 bool UContinuousSlamRecorderComponent::CompleteCapture() {

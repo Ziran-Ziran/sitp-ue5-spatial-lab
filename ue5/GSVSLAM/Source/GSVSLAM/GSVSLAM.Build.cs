@@ -24,6 +24,8 @@ public class GSVSLAM : ModuleRules
 			"ImageWrapper",
 			"Json"
 		});
+		// ImageWrapper encodes color PNG as RGBA. The sensor contract requires RGB3.
+		AddEngineThirdPartyPrivateStaticDependencies(Target, "UElibPNG", "zlib");
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.Add("bcrypt.lib");

@@ -23,6 +23,8 @@ public:
         const FString& SceneSHA256, int32 Slots=300, float Hz=10, int32 Width=640, int32 Height=480);
     UFUNCTION(BlueprintCallable, Category="Continuous SLAM")
     void StopContinuous();
+    bool IsCaptureComplete() const { return Completed; }
+    bool IsRecording() const { return Running; }
     virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
@@ -38,5 +40,6 @@ private:
     int32 W=0,H=0;
     float FOV=0;
     bool Running=false;
+    bool Completed=false;
     bool CompleteCapture();
 };

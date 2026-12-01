@@ -1,12 +1,13 @@
-# 独立连续采集生产者（源码与 CPU 验证）
+# 独立连续采集生产者
 
 `UContinuousSlamRecorderComponent` 是新增组件；旧 VisionRecorder 与历史采集入口不变。
 组件默认不 tick、不自动激活，没有 BeginPlay、命令行或控制台自动采集。
-本轮没有启动 UE、运行 UBT、编译 UE 模块、下载模型或运行 GPU。正式 UE 连续序列仍为 0。
+前半程完成源码与 CPU 验证；用户随后明确答复“全部开放”，才使用当前设备的 UE 5.8.2 工具链。
+真实 UHT/UBT 模块编译已通过；现场采集与正式研究序列资格分别记录，不能由编译结果推定。
 
 ## 显式接口与采样语义
 
-未来在另行授权的 UE Development/Editor 现场任务中，把组件挂到指定 Actor，显式调用：
+在 UE Development/Editor 现场任务中，把组件挂到指定 Actor，显式调用：
 
 ```cpp
 Recorder->StartContinuous(Camera, NewAbsoluteRoot, SequenceId, AttemptId,
@@ -47,7 +48,8 @@ evaluation-raw/capture.json   # 仅全部实际 attempt 完成且文件关闭后
 输入原生遵循 `sitp_continuous_sensor/v1`；不需转换或修改既有输入工具。
 两个 SceneCapture 在同一游戏线程 Tick 中固定到同一相机世界姿态，各同步 CaptureScene 后统一 flush，
 模拟世界不在两个调用之间推进。它们使用同一固定透视矩阵。RGB 是显式打包 R/G/B 的三通道 PNG，
-`ERGBFormat::RGB`（OpenCV 解码为 BGR）；没有 alpha。
+使用引擎自带 libPNG 的 `PNG_FORMAT_RGB`（OpenCV 解码为 BGR）；没有 alpha。
+UE 5.8.2 的 ImageWrapper 没有 RGB 枚举，且彩色 PNG 使用 RGBA，故不能用它冒充三通道输出。
 深度是 `SCS_SceneDepth`、`PF_R32_FLOAT`、`RCM_MinMax` 原始厘米红通道，
 转换光轴毫米 uint16，四舍五入到最近整数；非有限、≤0、>3000 cm 为 0，不生成有效 65535。
 
@@ -100,6 +102,23 @@ MSVC 独立编译并运行，覆盖深度量化、实际触发时钟、慢帧不
 native 测试实际验证 NIST 空串/abc 向量，并以 `--hash-crosscheck` 输出 1048699 字节多块数据的摘要，
 与 Python hashlib 比较一致：`1d602401b788270b43730edfe20aca94d26ef1085f9accda724b8c0d69782564`。
 独立编译命令末尾增加 `/link bcrypt.lib`。
-UE 5.8 的 ReadLinearColorPixels、ImageWrapper 与曝光/show flags API 仅做只读源码核对。
-**没有编译 UE 模块**；UHT/UBT、渲染、实际 PNG 生产和现场标定验收均未执行。
-独立 C++ 核心通过不代表 UE 组件通过编译或实采；合成合同通过不代表 SLAM 已复现。
+首次真实 UE 5.8.2 编译发现不存在的 RGB 枚举，失败日志保留；改用已有 libPNG 后 UHT/UBT 编译通过。
+编译成功不证明实际 PNG、渲染共时或现场标定正确；这些需要下面的真实控制证据。
+合成合同通过不代表 SLAM 已复现。
+
+## 显式内置几何控制入口
+
+新增 `AContinuousSlamControlGameMode` 只供新控制使用，不保存地图或素材。
+必须同时指定 `/Engine/Maps/Entry?game=/Script/GSVSLAM.ContinuousSlamControlGameMode`
+和 `-SITPContinuousControl=<absolute-config.json>` 才构造运行时几何并显式启动组件。
+配置字段为 `new_root, sequence_id, attempt_id, producer_commit, scene_sha256, slots, hz, width, height`。
+`new_root` 必须不存在；source commit、场景构造清单与实际源码哈希由操作者冻结，不填历史工程的身份。
+只用当前引擎内置 Cube/WorldGridMaterial 和灯，不读取旧城市地图，不生成玩家 pawn。
+
+控制墙前表面在 UE X=200cm；相机 X=0、朝 +X、FOV90，Y/Z 按实际模拟时间平滑移动。
+中心射线不被干扰物遮挡，理论光轴深度恒为 2000mm；横移不应使它变成径向距离。
+0.5秒模拟预热后采样，固定30秒真实 wall watchdog。该入口只允许名义 `slots/hz <= 25秒`
+的短控制；慢帧仍可能触发超时并保留前缀。正式300帧路线用通用组件及单独冻结的路线入口。
+完成仅以采集器确认所有流关闭、哈希和完成文件写出均成功的状态判定，非空残片不算成功。
+失败/超时退出非零，不删除输出；运行仍需使用共享 UE/GPU 锁、源码哈希和有截止时间的 bounded_job。
+它是实际 UE 渲染的内置几何控制，不是正式研究数据集或跨场景样本。

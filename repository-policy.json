@@ -33,7 +33,8 @@
     "docs/learning-record-2026-12-01-s0.md",
     "docs/s1-input-contract.md",
     "docs/s1-offline-pipeline.md",
-    "docs/continuous-capture.md"
+    "docs/continuous-capture.md",
+    "docs/learning-record-2026-12-01-s1.md"
   ],
   "allowed_trees": [
     ".github/",
