@@ -276,14 +276,16 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
     Row->SetNumberField(TEXT("capture_start_monotonic_s"),Start);
     Row->SetNumberField(TEXT("capture_end_monotonic_s"),End);
     TArray64<uint8> ColorPNG,DepthPNG; FString ColorHash,DepthHash;
-    double RGBEncoded=End,DepthEncoded=End;
+    double RGBEncoded=End,DepthEncoded=End,RGBCodecStart=End,PackingMs=0;
     if (Good) {
+        const double PackingStart=FPlatformTime::Seconds();
         TArray<uint8> Bytes; Bytes.SetNumUninitialized(Colors.Num()*3);
         TArray<uint16> Millimetres; Millimetres.SetNumUninitialized(Samples.Num());
         for(int32 I=0;I<Colors.Num();++I) {
             Bytes[3*I]=Colors[I].R; Bytes[3*I+1]=Colors[I].G; Bytes[3*I+2]=Colors[I].B;
             Millimetres[I]=ContinuousSlam::DepthMillimetres(Samples[I].R);
         }
+        RGBCodecStart=FPlatformTime::Seconds(); PackingMs=(RGBCodecStart-PackingStart)*1000;
         Good=EncodeRGB(Bytes,W,H,ColorPNG);
         RGBEncoded=FPlatformTime::Seconds();
         Good=Good && Encode(Millimetres.GetData(),Millimetres.Num()*sizeof(uint16),W,H,ERGBFormat::Gray,16,DepthPNG);
@@ -322,10 +324,11 @@ void UContinuousSlamRecorderComponent::TickComponent(float Delta,ELevelTick Type
     if (!Json(Frames.Get(),Row) || !Json(Truth.Get(),Raw)) { StopContinuous(); return; }
     const double RowsSaved=FPlatformTime::Seconds();
     if (FParse::Param(FCommandLine::Get(),TEXT("SITPContinuousProfile"))) {
-        UE_LOG(LogTemp,Display,TEXT("SITP capture profile slot=%d readback_ms=%.3f encode_hash_ms=%.3f image_write_ms=%.3f row_write_ms=%.3f total_ms=%.3f rgb_encode_ms=%.3f depth_encode_ms=%.3f hash_ms=%.3f"),
+        UE_LOG(LogTemp,Display,TEXT("SITP capture profile slot=%d readback_ms=%.3f encode_hash_ms=%.3f image_write_ms=%.3f row_write_ms=%.3f total_ms=%.3f rgb_encode_ms=%.3f depth_encode_ms=%.3f hash_ms=%.3f pack_quantize_ms=%.3f rgb_codec_ms=%.3f"),
             Clock->Slot,(End-Start)*1000,(Encoded-End)*1000,(ImagesSaved-Encoded)*1000,
             (RowsSaved-ImagesSaved)*1000,(RowsSaved-Start)*1000,
-            (RGBEncoded-End)*1000,(DepthEncoded-RGBEncoded)*1000,(Encoded-DepthEncoded)*1000);
+            (RGBEncoded-End)*1000,(DepthEncoded-RGBEncoded)*1000,(Encoded-DepthEncoded)*1000,
+            PackingMs,(RGBEncoded-RGBCodecStart)*1000);
     }
     if (DiskFailure) { StopContinuous(); return; }
     if (Clock->Complete()) { Completed=CompleteCapture(); StopContinuous(); }
