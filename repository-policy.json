@@ -26,7 +26,8 @@
     "ue5/GSVSLAM/Config/DefaultInput.ini",
     ".github/CODEOWNERS",
     "docs/local-scenes.md",
-    "docs/navigation-baseline.md"
+    "docs/navigation-baseline.md",
+    "docs/restart-2026-12-01.md"
   ],
   "allowed_trees": [
     ".github/",

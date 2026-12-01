@@ -1,6 +1,8 @@
 # 文档入口
 
-SITP UE5 Spatial Lab 只承担UE5 仿真中的语义空间分析与路径规划。
+- **当前起点：[2026-12-01 重启与首个任务](restart-2026-12-01.md)**，含独立边界、术语与新对话提示词。
+
+SITP UE5 Spatial Lab 当前专注于 UE5 虚拟环境中的建图与定位研究复现。
 
 - [架构](architecture.md)：组件、现状与规划边界。
 - [开发](development.md)：环境、测试与平台限制。
