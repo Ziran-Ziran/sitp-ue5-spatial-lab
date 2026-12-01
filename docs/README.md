@@ -1,5 +1,7 @@
 # 文档入口
 
+- [S1c后计划调整](research-plan.md#s1c后计划调整2026-12-01issue-50)、[调整教学记录](learning-record-2026-12-01-plan-update.md)：R1提前、S1分项验收、弱VO投入上限及R2新门槛。
+
 - **当前起点：[2026-12-01 重启与首个任务](restart-2026-12-01.md)**，含独立边界、术语与新对话提示词。
 
 - [S0 方法选型](method-selection.md)、[输入就绪审计](input-readiness.md)、[S0 新手学习记录](learning-record-2026-12-01-s0.md)：主方法/后备已冻结，连续输入仍阻塞。
