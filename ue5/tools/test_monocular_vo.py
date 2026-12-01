@@ -42,6 +42,29 @@ class GeometryTests(unittest.TestCase):
             self.assertIsNone(vo.relative_pose(first,second,self.k,seed=0))
         self.assertIsNone(vo.relative_pose(first[:4],first[:4],self.k,seed=0))
 
+    def test_diagnostic_observes_real_pose_support_after_geometry(self):
+        first = self.project(self.points)
+        second = self.project(self.points + np.array([-.3,.03,.02]))
+        diagnostics = {}
+        baseline = vo.relative_pose(first, second, self.k, seed=0)
+        measured = vo.relative_pose(first, second, self.k, seed=0, diagnostic=diagnostics)
+        np.testing.assert_array_equal(baseline, measured)
+        self.assertEqual(diagnostics['essential_shape'], [3, 3])
+        self.assertGreaterEqual(diagnostics['essential_inliers'], diagnostics['recover_pose_inliers'])
+        self.assertGreaterEqual(diagnostics['recover_pose_inliers'], 12)
+        self.assertGreaterEqual(diagnostics['median_parallax_deg'], .2)
+        self.assertIsNone(diagnostics.get('first_rejection_stage'))
+
+    def test_diagnostic_distinguishes_an_essential_solver_exception(self):
+        first = self.project(self.points)
+        second = self.project(self.points + np.array([-.3,.03,.02]))
+        diagnostics = {}
+        with patch.object(vo.cv2, 'findEssentialMat', side_effect=cv2.error('synthetic solver error')):
+            self.assertIsNone(vo.relative_pose(first, second, self.k, diagnostic=diagnostics))
+        self.assertEqual(diagnostics['first_rejection_stage'], 'essential_solver_exception')
+        self.assertEqual(diagnostics['exception_type'], 'error')
+        self.assertIsNone(diagnostics.get('recover_pose_inliers'))
+
     def test_pose_direction_composes_inverse_relative_camera_motion(self):
         transform=np.eye(4); transform[0,3]=-1.
         previous=np.eye(4); previous[1,3]=2.
@@ -105,6 +128,86 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(before,{str(p.relative_to(self.root)):hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in self.root.rglob('*') if p.is_file()})
 
+    def development_fixture(self):
+        self.fixture.meta['sequence_id'] = 'dev-loop'
+        self.fixture.save()
+
+    def test_optional_diagnostics_preserve_tracking_maps_and_poses(self):
+        from synthetic_slam_control import make_control
+
+        source = self.root.parent / 'textured'
+        make_control(source)
+        sensor = source / 'input'
+        meta_path = sensor / 'sequence.json'
+        meta = json.loads(meta_path.read_bytes())
+        meta['sequence_id'] = 'dev-loop'
+        meta_path.write_text(json.dumps(meta), encoding='utf-8')
+        baseline, instrumented = [self.root.parent/name for name in ('baseline','instrumented')]
+        report = instrumented / 'vo-diagnostics.jsonl'
+        vo.run(sensor, baseline)
+        self.assertEqual({p.name for p in baseline.iterdir()}, {'run.json', 'config.json', 'estimates.jsonl'})
+        vo.run(sensor, instrumented, diagnostics_path=report)
+        native = [[json.loads(line) for line in (p/'estimates.jsonl').read_bytes().splitlines()]
+                  for p in (baseline, instrumented)]
+        fields = ('frame_id','t_sensor_s','status','map_id','Twc')
+        self.assertEqual([tuple(r[k] for k in fields) for r in native[0]],
+                         [tuple(r[k] for k in fields) for r in native[1]])
+        self.assertIn('tracked', {row['status'] for row in native[0]})
+        self.assertIn('lost', {row['status'] for row in native[0]})
+        diagnostics = [json.loads(line) for line in report.read_bytes().splitlines()]
+        self.assertEqual([r['status'] for r in diagnostics], [r['status'] for r in native[0]])
+        self.assertEqual(diagnostics[0]['first_rejection_stage'], 'first_frame')
+        self.assertIsNone(diagnostics[0]['detected_corners'])
+        for row in diagnostics[1:]:
+            self.assertEqual(row['previous_frame_id'], row['frame_id'] - 1)
+            self.assertGreater(row['pair_interval_s'], 0.)
+            self.assertEqual(row['first_rejection_stage'] is None, row['status'] == 'tracked')
+
+    def test_features_rejection_preserves_first_stage_and_null_geometry(self):
+        self.development_fixture()
+        out = self.root.parent / 'run'
+        report = out / 'diagnostics.jsonl'
+        vo.run(self.root, out, diagnostics_path=report)
+        rows = [json.loads(line) for line in report.read_bytes().splitlines()]
+        self.assertEqual([row['first_rejection_stage'] for row in rows],
+                         ['first_frame'] + ['insufficient_corners']*3)
+        self.assertEqual(rows[1]['detected_corners'], 0)
+        self.assertIsNone(rows[1]['essential_shape'])
+        self.assertIsNone(rows[1]['median_parallax_deg'])
+
+    def test_diagnostic_rejects_existing_nested_and_linked_output(self):
+        import os
+        import subprocess
+
+        self.development_fixture()
+        out = self.root.parent / 'run'
+        existing = self.root.parent / 'existing.jsonl'
+        existing.write_text('KEEP', encoding='utf-8')
+        linked = self.root.parent / 'alias'
+        if os.name == 'nt':
+            junction = subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(linked),
+                str(self.root)], capture_output=True)
+            self.assertEqual(junction.returncode, 0, junction.stderr)
+        else:
+            linked.symlink_to(self.root, target_is_directory=True)
+        for report in (existing, self.root/'..'/'input'/'nested.jsonl',
+                out/'nested'/'report.jsonl', out/'run.json', out/'config.json',
+                out/'estimates.jsonl', linked/'..'/'run'/'report.jsonl'):
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                vo.run(self.root, out, diagnostics_path=report)
+            self.assertFalse(out.exists())
+        self.assertEqual(existing.read_text(encoding='utf-8'), 'KEEP')
+        self.assertFalse((self.root/'nested.jsonl').exists())
+        self.assertFalse((self.root.parent/'report.jsonl').exists())
+
+    def test_diagnostics_require_development_identity(self):
+        out = self.root.parent / 'run'
+        report = out / 'diagnostics.jsonl'
+        with self.assertRaisesRegex(ValueError, 'development_diagnostics_require_dev_loop'):
+            vo.run(self.root, out, diagnostics_path=report)
+        self.assertFalse(out.exists())
+        self.assertFalse(report.exists())
+
     def test_dropped_input_is_missing_and_resets_reference(self):
         row=self.fixture.rows[1]
         row.update(status='dropped',failure_reason='readback_failed',rgb_sha256=None,rgb_t_sim_s=None)
@@ -134,6 +237,27 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'new_separate_output_required'):
             vo.run(alias,self.root/'nested')
         self.assertFalse((self.root/'nested').exists())
+
+    def test_diagnostic_preserves_exception_before_same_frame_budget_expiry(self):
+        self.development_fixture()
+        out = self.root.parent / 'run'
+        report = out / 'pairs.jsonl'
+        clock = 100.
+
+        def fail_after_budget(*args, **kwargs):
+            nonlocal clock
+            clock = 101.
+            raise OSError('synthetic frame conversion error')
+
+        with patch.object(vo.time, 'monotonic', side_effect=lambda: clock), \
+             patch.object(vo.cv2, 'cvtColor', side_effect=fail_after_budget):
+            run = vo.run(self.root, out, wall_budget_s=.5, diagnostics_path=report)
+        rows = [json.loads(line) for line in report.read_bytes().splitlines()]
+        self.assertEqual(run['failure_reason'], 'wall_budget_exceeded')
+        self.assertEqual(rows[0]['status'], 'not_processed')
+        self.assertEqual(rows[0]['first_rejection_stage'], 'sensor_or_geometry_runtime_error')
+        self.assertEqual(rows[0]['exception_type'], 'OSError')
+        self.assertTrue(all(row['first_rejection_stage'] == 'wall_budget_exceeded' for row in rows[1:]))
 
     def test_wall_budget_failure_has_every_slot_and_no_fabricated_pose(self):
         out=self.root.parent/'run'

@@ -7,7 +7,13 @@
 
 设备LAPTOP-8GS4N5SG，Windows 11专业版，内核10.0.26200；RTX5070Ti Laptop，12227MiB，
 驱动592.27，实测计算能力12.0（sm_120）。Windows当前Python3.14.3，包元数据torch2.11.0+cu128，
-未找到torchvision；PATH未找到nvcc、cmake、conda。未进入WSL，不能据此宣称Linux工具缺失或就绪。
+未找到torchvision；Windows PATH未找到nvcc、cmake、conda。
+
+后续只读核对发现WSL2 Ubuntu已在运行（另有停止的kali-linux，本轮未启动它）。Ubuntu24.04.4、
+内核6.6.87.2、同主机，系统Python3.12.3；只读包元数据有numpy1.26.4，无torch/torchvision/FAISS/scipy。
+未加载用户profile的PATH可找到cmake/g++，未找到nvcc、conda、python3.11或ninja。
+没有扫描其他虚拟环境，不能由系统环境推断所有Linux环境。未导入CUDA、安装依赖或更改已有环境。
+WSL是可另行准备的候选，不等于当前独立R1环境已经可用，也不消除sm_120构建缺口。
 
 冻结提交[e6f4e3d](https://github.com/rmurai0610/MASt3R-SLAM/tree/e6f4e3d474fad0e11f561482012be864ba8c3f17)
 的[setup.py](https://github.com/rmurai0610/MASt3R-SLAM/blob/e6f4e3d474fad0e11f561482012be864ba8c3f17/setup.py)
