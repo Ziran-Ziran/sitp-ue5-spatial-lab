@@ -28,7 +28,9 @@ class RouteExperimentTests(unittest.TestCase):
         self.lock = self.root / 'gpu.lock'
         self.source = self.project.parent / 'Source/GSVSLAM/ContinuousSlamControlGameMode.cpp'
         self.dll = self.project.parent / 'Binaries/Win64/UnrealEditor-GSVSLAM.dll'
-        paths = [self.project, self.source, self.dll,
+        self.entry_map = self.engine / 'Engine/Content/Maps/Entry.umap'
+        self.entry_built_data = self.engine / 'Engine/Content/Maps/Entry_BuiltData.uasset'
+        paths = [self.project, self.source, self.dll, self.entry_map, self.entry_built_data,
             self.project.parent / 'Config/DefaultEngine.ini',
             self.engine / 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe',
             self.engine / 'Engine/Build/Build.version',
@@ -183,6 +185,26 @@ class RouteExperimentTests(unittest.TestCase):
             self.assertEqual(self.invoke('--run'), 2)
             launch.assert_not_called()
 
+    def test_changed_entry_map_or_built_data_blocks_run(self):
+        import continuous_route_experiment as runner
+
+        for asset in (self.entry_map, self.entry_built_data):
+            with self.subTest(asset=asset.name), mock.patch.object(runner, 'launch_job') as launch:
+                self.output = self.root / f'run for {asset.stem}'
+                self.assertEqual(self.invoke(), 0)
+                original = asset.read_bytes()
+                asset.write_bytes(original + b'changed')
+                try:
+                    self.assertEqual(self.invoke('--run'), 2)
+                    launch.assert_not_called()
+                finally:
+                    asset.write_bytes(original)
+                scene = json.loads((self.output / 'scene-definition.json').read_bytes())
+                relative = asset.relative_to(self.engine).as_posix()
+                spec = json.loads((self.output / 'dev-loop/capture.job.json').read_bytes())
+                self.assertEqual(scene['source_and_direct_assets_sha256'][relative],
+                                 spec['input_sha256'][str(asset)])
+
     def test_changed_python_tool_blocks_run_without_project_head_change(self):
         import continuous_route_experiment as runner
         tool = self.root / 'frozen-local-tool.py'
@@ -278,6 +300,30 @@ class RouteExperimentTests(unittest.TestCase):
         self.assertTrue(all(row['stage'] == 'finalize' for row in summary['attempts']))
         self.assertFalse(summary['acquisition_complete'])
 
+    def test_changed_input_between_audit_and_finalize_blocks_replay(self):
+        import continuous_route_experiment as runner
+
+        self.assertEqual(self.invoke(), 0)
+        case = self.output / 'dev-loop'
+        self.deliver_capture(case / 'capture.job.json')
+        config = json.loads((case / 'control.json').read_bytes())
+        audit = dict(contract_ready=True, sampling_quality_passed=True,
+            capture_spec_matches=True, input_unchanged=True, source_kind='ue_continuous',
+            input_sha256_after='c'*64, **{key: config[key] for key in (
+                'sequence_id', 'attempt_id', 'producer_commit', 'scene_sha256')})
+        with mock.patch.object(runner.route_capture_quality, 'audit_to_report', return_value=audit), \
+             mock.patch.object(runner.continuous_capture, 'finalize',
+                 return_value={'input_sha256': 'd'*64}), \
+             mock.patch.object(runner.sensor_projection, 'derive_rgb') as project:
+            result = runner.analyze_capture(case, self.output / 'protocol.json', self.deadline.isoformat())
+        self.assertTrue(result['sensor_contract_ready'])
+        self.assertFalse(result['capture_verified'])
+        self.assertFalse(result['sampling_quality_passed'])
+        self.assertFalse(result['replay_complete'])
+        self.assertEqual(result['stage'], 'finalize')
+        self.assertEqual(result['reason'], 'audit_finalize_sensor_hash_mismatch')
+        project.assert_not_called()
+
     def test_replay_uses_separate_rgb_and_evaluation_roots_and_fixed_seeds(self):
         import continuous_route_experiment as runner
         self.assertEqual(self.invoke(), 0)
@@ -323,8 +369,8 @@ class RouteExperimentTests(unittest.TestCase):
                  return_value=dict(contract_ready=True, sampling_quality_passed=True,
                     capture_spec_matches=True, sequence_id='dev-loop', attempt_id='attempt-1',
                     source_kind='ue_continuous', producer_commit='a'*40,
-                    scene_sha256=config['scene_sha256'], input_unchanged=True)), \
-             mock.patch.object(runner.continuous_capture, 'finalize'), \
+                    scene_sha256=config['scene_sha256'], input_unchanged=True, input_sha256_after='c'*64)), \
+             mock.patch.object(runner.continuous_capture, 'finalize', return_value={'input_sha256': 'c'*64}), \
              mock.patch.object(runner.sensor_projection, 'derive_rgb', side_effect=derive_rgb), \
              mock.patch.object(runner.slam_truth_projection, 'project_truth', side_effect=project_truth):
             self.assertEqual(self.invoke('--run'), 2)

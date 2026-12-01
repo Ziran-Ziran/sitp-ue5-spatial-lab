@@ -36,6 +36,8 @@ ENGINE_INPUTS = (
     'Engine/Build/Build.version',
     'Engine/Content/BasicShapes/Cube.uasset',
     'Engine/Content/EngineMaterials/WorldGridMaterial.uasset',
+    'Engine/Content/Maps/Entry.umap',
+    'Engine/Content/Maps/Entry_BuiltData.uasset',
 )
 EDITOR_EXE = 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 PROJECT_DLL = 'Binaries/Win64/UnrealEditor-GSVSLAM.dll'
@@ -327,7 +329,12 @@ def analyze_capture(case, protocol_path, deadline):
             raise ValueError('frozen_capture_identity_mismatch')
         result['stage'] = 'finalize'
         evaluation = case / 'evaluation'
-        continuous_capture.finalize(sensor, raw, evaluation)
+        finalized = continuous_capture.finalize(sensor, raw, evaluation)
+        audited_hash = audit.get('input_sha256_after')
+        if (not intake.digest(audited_hash) or not isinstance(finalized, dict)
+                or finalized.get('input_sha256') != audited_hash):
+            result.update(sampling_quality_passed=False, reason='audit_finalize_sensor_hash_mismatch')
+            raise ValueError(result['reason'])
         result['capture_verified'] = True
         result['stage'] = 'rgb_projection'
         package = case / 'rgb-package'

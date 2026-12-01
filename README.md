@@ -2,7 +2,7 @@
 
 **当前目标（2026-12-01）：在 UE5 虚拟世界中复现、比较学界建图与定位的前沿研究。** UE5 是可控实践与独立真值平台；不依赖 GameScaling、Gamer 或游戏策略。已有语义导航、局部规划和颜色标记实验保留为历史资产。
 
-先读[研究计划](docs/research-plan.md)、[当前路线图](docs/roadmap.md)和[重启与首个任务](docs/restart-2026-12-01.md)。方向与计划已重设；[S0 方法选型](docs/method-selection.md)和[输入审计](docs/input-readiness.md)已交付，主选 MASt3R-SLAM、后备 VGGT-SLAM 2.0，合格连续序列为空。没有新增算法或模型验收。两个项目分别开发、评测和发布，不互相等待；共享机器的重任务互斥运行。
+先读[研究计划](docs/research-plan.md)、[路线图](docs/roadmap.md)和[继续点](docs/restart-2026-12-01.md)。[S0选型](docs/method-selection.md)冻结主选MASt3R-SLAM、后备VGGT-SLAM 2.0；[S1c](docs/s1-route-capture.md)已实际采集两代三路线并独立回放，最新900对采样质量合格，弱VO跟踪205/200/97帧（各300）。全图边界误差、公开路线信息及失跟仍限制研究验收；学习式方法尚未运行，[R1准备](docs/r1-readiness.md)仍有环境/制品阻塞。两个项目分别开发、评测和发布，不互相等待；共享机器的重任务互斥运行。
 
 原神/蒙德源素材、独立场景副本、采集、模型、旧代码与失败结果保留在原位置；不因转向删除或覆盖，也不上传 Git。
 
